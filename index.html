@@ -265,46 +265,57 @@ const SPECIES = {
    Edit SPRITE_PATHS below if you want different filenames
    or directories. Missing files silently fall back to emoji.
    ============================================================ */
-const SPRITE_PATHS = {
-  'Tralalero Tralala':         'sprites/tralalero-tralala.png',
-  'Bombardiro Crocodilo':      'sprites/bombardiro-crocodilo.png',
-  'Tung Tung Tung Sahur':      'sprites/tung-tung-tung-sahur.png',
-  'Brr Brr Patapim':           'sprites/brr-brr-patapim.png',
-  'Lirili Larila':             'sprites/lirili-larila.png',
-  'Cappuccino Assassino':      'sprites/cappuccino-assassino.png',
-  'Bombombini Gusini':         'sprites/bombombini-gusini.png',
-  'Chimpanzini Bananini':      'sprites/chimpanzini-bananini.png',
-  'Frigo Camelo':              'sprites/frigo-camelo.png',
-  'Trulimero Trulicina':       'sprites/trulimero-trulicina.png',
-  'La Vaca Saturno Saturnita': 'sprites/la-vaca-saturno-saturnita.png',
-  'Trippi Troppi':             'sprites/trippi-troppi.png',
-  'Boneca Ambalabu':           'sprites/boneca-ambalabu.png',
-  'Bobritto Bandito':          'sprites/bobritto-bandito.png',
-  'Mega Tralalero':            'sprites/mega-tralalero.png',
-  'Mega Bombardiro':           'sprites/mega-bombardiro.png',
-  'Sahur Gigante':             'sprites/sahur-gigante.png'
+/* ============================================================
+   3b. SPRITESHEET SYSTEM
+   ============================================================ */
+const spritesheet = new Image();
+spritesheet.src = 'sprites/spritesheet.png';
+
+// Pixel coordinates [x, y, width, height] based on the 256x256 image grid
+const SPRITE_COORDS = {
+  'Tung Tung Tung Sahur':      [0, 0, 51, 85],
+  'Tralalero Tralala':         [51, 0, 51, 85],
+  'Bombardiro Crocodilo':      [102, 0, 51, 85],
+  'Ballerina Cappuccina':      [153, 0, 51, 85],
+  'Bombombini Gusini':         [0, 85, 51, 85],
+  'Frigo Camelo':              [51, 85, 51, 85],
+  'Lirili Larila':             [102, 85, 51, 85],
+  'Cappuccino Assassino':      [153, 85, 51, 85],
+  'Trulimero Trulicina':       [204, 85, 51, 85],
+  'Brr Brr Patapim':           [0, 170, 51, 85],
+  'Bobritto Bandito':          [51, 170, 51, 85],
+  'Chimpanzini Bananini':      [102, 170, 51, 85],
+  'Boneca Ambalabu':           [153, 170, 51, 85]
 };
 
-const sprites = {};
-let spritesLoaded = 0;
-let spritesFailed = 0;
+/* Draw a sprite from the spritesheet. Returns true if drawn. */
+function drawMonSprite(species, x, y, w, h, flip){
+  const coords = SPRITE_COORDS[species];
+  if (!coords || !spritesheet.complete || spritesheet.naturalWidth === 0) return false;
+  
+  const [sx, sy, sw, sh] = coords;
+  
+  ctx.save();
+  if (flip){
+    ctx.translate(x + w / 2, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(spritesheet, sx, sy, sw, sh, -w / 2, 0, w, h);
+  } else {
+    ctx.drawImage(spritesheet, sx, sy, sw, sh, x, y, w, h);
+  }
+  ctx.restore();
+  return true;
+}
 
-function loadSprites(){
-  for (const [name, path] of Object.entries(SPRITE_PATHS)){
-    if (!path) continue;
-    const img = new Image();
-    img.onload  = () => { sprites[name] = img; spritesLoaded++; updateSpriteStatus(); };
-    img.onerror = () => { spritesFailed++; updateSpriteStatus(); };
-    img.src = path;
-  }
+/* Convenience: try sprite, otherwise draw emoji in the same box center. */
+function drawMonSpriteOrEmoji(species, x, y, w, h, emojiSize){
+  if (drawMonSprite(species, x, y, w, h, false)) return;
+  const sp = SPECIES[species];
+  if (!sp) return;
+  ctx.font = (emojiSize || Math.floor(Math.min(w, h) * 0.85)) + 'px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(sp.emoji, x + w / 2, y + h / 2);
 }
-function updateSpriteStatus(){
-  const el = document.getElementById('spriteStatus');
-  if (el){
-    el.textContent = `${spritesLoaded}/${Object.keys(SPRITE_PATHS).length} sprites loaded`;
-  }
-}
-loadSprites();
 
 /* Draw a sprite into the rectangle x,y,w,h. Returns true if drawn. */
 function drawMonSprite(species, x, y, w, h, flip){
