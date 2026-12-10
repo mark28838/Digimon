@@ -260,7 +260,80 @@ const SPECIES = {
 };
 
 /* ============================================================
-   4. MON CREATION  (tuned XP curve so Lv.10 is reachable)
+   3b. SPRITE SYSTEM  ── drop your PNGs in a "sprites" folder
+   ------------------------------------------------------------
+   Edit SPRITE_PATHS below if you want different filenames
+   or directories. Missing files silently fall back to emoji.
+   ============================================================ */
+const SPRITE_PATHS = {
+  'Tralalero Tralala':         'sprites/tralalero-tralala.png',
+  'Bombardiro Crocodilo':      'sprites/bombardiro-crocodilo.png',
+  'Tung Tung Tung Sahur':      'sprites/tung-tung-tung-sahur.png',
+  'Brr Brr Patapim':           'sprites/brr-brr-patapim.png',
+  'Lirili Larila':             'sprites/lirili-larila.png',
+  'Cappuccino Assassino':      'sprites/cappuccino-assassino.png',
+  'Bombombini Gusini':         'sprites/bombombini-gusini.png',
+  'Chimpanzini Bananini':      'sprites/chimpanzini-bananini.png',
+  'Frigo Camelo':              'sprites/frigo-camelo.png',
+  'Trulimero Trulicina':       'sprites/trulimero-trulicina.png',
+  'La Vaca Saturno Saturnita': 'sprites/la-vaca-saturno-saturnita.png',
+  'Trippi Troppi':             'sprites/trippi-troppi.png',
+  'Boneca Ambalabu':           'sprites/boneca-ambalabu.png',
+  'Bobritto Bandito':          'sprites/bobritto-bandito.png',
+  'Mega Tralalero':            'sprites/mega-tralalero.png',
+  'Mega Bombardiro':           'sprites/mega-bombardiro.png',
+  'Sahur Gigante':             'sprites/sahur-gigante.png'
+};
+
+const sprites = {};
+let spritesLoaded = 0;
+let spritesFailed = 0;
+
+function loadSprites(){
+  for (const [name, path] of Object.entries(SPRITE_PATHS)){
+    if (!path) continue;
+    const img = new Image();
+    img.onload  = () => { sprites[name] = img; spritesLoaded++; updateSpriteStatus(); };
+    img.onerror = () => { spritesFailed++; updateSpriteStatus(); };
+    img.src = path;
+  }
+}
+function updateSpriteStatus(){
+  const el = document.getElementById('spriteStatus');
+  if (el){
+    el.textContent = `${spritesLoaded}/${Object.keys(SPRITE_PATHS).length} sprites loaded`;
+  }
+}
+loadSprites();
+
+/* Draw a sprite into the rectangle x,y,w,h. Returns true if drawn. */
+function drawMonSprite(species, x, y, w, h, flip){
+  const img = sprites[species];
+  if (!img || !img.complete || img.naturalWidth === 0) return false;
+  ctx.save();
+  if (flip){
+    ctx.translate(x + w / 2, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, -w / 2, 0, w, h);
+  } else {
+    ctx.drawImage(img, x, y, w, h);
+  }
+  ctx.restore();
+  return true;
+}
+
+/* Convenience: try sprite, otherwise draw emoji in the same box center. */
+function drawMonSpriteOrEmoji(species, x, y, w, h, emojiSize){
+  if (drawMonSprite(species, x, y, w, h, false)) return;
+  const sp = SPECIES[species];
+  if (!sp) return;
+  ctx.font = (emojiSize || Math.floor(Math.min(w, h) * 0.85)) + 'px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(sp.emoji, x + w / 2, y + h / 2);
+}
+
+/* ============================================================
+   4. MON CREATION
    ============================================================ */
 function expToNext(level){ return Math.floor(level * level * 2.4) + 15; }
 
@@ -378,41 +451,23 @@ const SOLID = new Set(['#','H','~','B','w']);
    ============================================================ */
 const INTERIORS = {
   care: {
-    name:'Care Center',
-    w: 20, h: 13,
+    name:'Care Center', w: 20, h: 13,
     grid: [
-      '####################',
-      '#..................#',
-      '#..CCCCCC..........#',
-      '#..................#',
-      '#....UUUUUUUU......#',
-      '#....UUUUUUUU......#',
-      '#....UUUUUUUU......#',
-      '#..................#',
-      '#..................#',
-      '#..................#',
-      '#..................#',
-      '#.......EEE........#',
+      '####################','#..................#','#..CCCCCC..........#',
+      '#..................#','#....UUUUUUUU......#','#....UUUUUUUU......#',
+      '#....UUUUUUUU......#','#..................#','#..................#',
+      '#..................#','#..................#','#.......EEE........#',
       '####################'
     ],
     entry: { x: 9, y: 10 }
   },
   lodge: {
-    name:"Tamer's Lodge",
-    w: 20, h: 13,
+    name:"Tamer's Lodge", w: 20, h: 13,
     grid: [
-      '####################',
-      '#..................#',
-      '#..................#',
-      '#....C.............#',
-      '#..................#',
-      '#....UUUUUUUU......#',
-      '#....UUUUUUUU......#',
-      '#....UUUUUUUU......#',
-      '#..................#',
-      '#..................#',
-      '#..................#',
-      '#.......EEE........#',
+      '####################','#..................#','#..................#',
+      '#....C.............#','#..................#','#....UUUUUUUU......#',
+      '#....UUUUUUUU......#','#....UUUUUUUU......#','#..................#',
+      '#..................#','#..................#','#.......EEE........#',
       '####################'
     ],
     entry: { x: 9, y: 10 }
@@ -434,7 +489,6 @@ function enterHouse(doorX, doorY){
   if (doorX === 6  && doorY === 5) id = 'care';
   else if (doorX === 14 && doorY === 5) id = 'lodge';
   else return;
-
   insideHouse = id;
   returnPos = { x: doorX, y: doorY };
   player.x = INTERIORS[id].entry.x;
@@ -448,8 +502,7 @@ function exitHouse(){
   const pos = returnPos;
   insideHouse = null;
   returnPos = null;
-  player.x = pos.x;
-  player.y = pos.y;
+  player.x = pos.x; player.y = pos.y;
   areaName = 'Analog Town';
   bannerTimer = 2.4;
   player.encounterCooldown = 0.4;
@@ -559,8 +612,7 @@ function beginBattle(enemyMon, trainer){
   if (!alive){
     for (const m of player.party){ m.hp = m.maxhp; m.status = null; }
     player.x = 6; player.y = 7;
-    insideHouse = null;
-    returnPos = null;
+    insideHouse = null; returnPos = null;
     overworldMsg = 'Your brainrot were exhausted... You returned to town.';
     return;
   }
@@ -802,7 +854,6 @@ function endOfTurn(){
         battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 1.6; }});
         return;
       }
-
       sayAll(expSteps);
       battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 1.2; }});
     }});
@@ -953,8 +1004,7 @@ function endBattle(){
   if (battle.lost){
     for (const m of player.party){ m.hp = m.maxhp; m.status = null; }
     player.x = 6; player.y = 7;
-    insideHouse = null;
-    returnPos = null;
+    insideHouse = null; returnPos = null;
     overworldMsg = 'You blacked out and woke up back in town.';
     if (t) t.index = 0;
   } else if (t){
@@ -1155,8 +1205,8 @@ function drawStarter(){
     ctx.lineWidth = sel ? 3 : 2;
     roundRect(x, y, cw, ch, 10); ctx.stroke();
 
-    ctx.font = '46px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(s.emoji, x + cw / 2, y + 46);
+    /* sprite OR emoji in a 60x60 box centered on the old emoji spot */
+    drawMonSpriteOrEmoji(name, x + cw / 2 - 30, y + 16, 60, 60, 46);
 
     label(s.name, x + cw / 2, y + 78, 10, '#ffffff', 'center', true);
     typeBadge(s.type, x + cw / 2 - 20, y + 94, 9);
@@ -1365,11 +1415,9 @@ function drawPlayer(px, py){
   ctx.fillStyle = '#c93a3a'; ctx.fillRect(px + 7, py + 2 + bob, 10, 4);
 
   ctx.fillStyle = '#1a1a1a';
-  if (player.dir === 'left'){
-    ctx.fillRect(px + 9, py + 6 + bob, 2, 2);
-  } else if (player.dir === 'right'){
-    ctx.fillRect(px + 13, py + 6 + bob, 2, 2);
-  } else if (player.dir === 'down'){
+  if (player.dir === 'left'){ ctx.fillRect(px + 9, py + 6 + bob, 2, 2); }
+  else if (player.dir === 'right'){ ctx.fillRect(px + 13, py + 6 + bob, 2, 2); }
+  else if (player.dir === 'down'){
     ctx.fillRect(px + 9,  py + 6 + bob, 2, 2);
     ctx.fillRect(px + 13, py + 6 + bob, 2, 2);
   }
@@ -1419,44 +1467,35 @@ function drawPartyScreen(){
     const top = startY + i * rowH;
     const sp = SPECIES[m.species];
 
-    /* emoji */
-    ctx.font = '22px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(sp.emoji, x0, top + 21);
+    /* sprite OR emoji in a 24x24 box */
+    drawMonSpriteOrEmoji(m.species, x0, top + 9, 24, 24, 20);
 
     /* name */
     label(m.nick, x0 + 28, top + 3, 11, '#ffffff', 'left', true);
     ctx.font = '11px monospace';
     const nameW = ctx.measureText(m.nick).width;
 
-    /* evolution hint inline */
     if (sp.evo){
       label('→ ' + sp.evo.to + ' @ Lv.' + sp.evo.level, x0 + 28 + nameW + 10, top + 4, 9, '#a080c0');
     } else if (m.hp <= 0){
       label('(fainted)', x0 + 28 + nameW + 10, top + 4, 9, '#c05a5a');
     }
 
-    /* level */
     label('Lv.' + m.level, xRight, top + 3, 11, '#ffd257', 'right', true);
 
-    /* type badge */
     const typeW = typeBadge(sp.type, x0 + 28, top + 20, 8);
 
-    /* HP bar */
     const hpX = x0 + 28 + typeW + 10;
     label('HP', hpX, top + 22, 8, '#c8d4e4');
     hpBar(hpX + 16, top + 23, 66, 6, m.hp, m.maxhp);
     label(m.hp + '/' + m.maxhp, hpX + 86, top + 21, 8, '#c8d4e4');
 
-    /* XP bar */
     const need = expToNext(m.level);
     const xpX = xRight - 112;
     label('XP', xpX, top + 22, 8, '#8ab4d8');
     xpBar(xpX + 16, top + 23, 66, 6, m.exp, need);
     label(m.exp + '/' + need, xRight, top + 21, 8, '#8ab4d8', 'right');
 
-    /* divider */
     if (i < player.party.length - 1){
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.fillRect(x0, top + rowH - 3, xRight - x0, 1);
@@ -1495,23 +1534,24 @@ function drawOverworld(){
   }
   drawPlayer(player.x * TILE - camX, player.y * TILE - camY);
 
-  /* ---------- HUD ---------- */
+  /* HUD */
   panel(8, 8, 128, 68, 'rgba(14,26,42,0.88)', '#3a6a9a');
   const lead = player.party[0];
   if (lead){
-    const short = lead.nick.length > 14 ? lead.nick.slice(0, 13) + '…' : lead.nick;
-    label(short, 16, 12, 10, '#ffffff', 'left', true);
+    /* mini sprite icon */
+    drawMonSpriteOrEmoji(lead.species, 12, 12, 20, 20, 15);
+
+    const short = lead.nick.length > 12 ? lead.nick.slice(0, 11) + '…' : lead.nick;
+    label(short, 36, 12, 10, '#ffffff', 'left', true);
     label('Lv.' + lead.level, 128, 12, 10, '#9ab8d8', 'right');
-    hpBar(16, 26, 112, 6, lead.hp, lead.maxhp);
-    label(lead.hp + '/' + lead.maxhp, 16, 34, 9, '#b8cce4');
-    label(SPECIES[lead.species].type, 128, 34, 9, TYPE_COLORS[SPECIES[lead.species].type] || '#b8cce4', 'right', true);
-    /* XP bar */
+    hpBar(16, 30, 112, 6, lead.hp, lead.maxhp);
+    label(lead.hp + '/' + lead.maxhp, 16, 38, 9, '#b8cce4');
+    label(SPECIES[lead.species].type, 128, 38, 9, TYPE_COLORS[SPECIES[lead.species].type] || '#b8cce4', 'right', true);
     const need = expToNext(lead.level);
-    xpBar(16, 48, 112, 5, lead.exp, need);
-    label('XP ' + lead.exp + '/' + need, 16, 55, 8, '#8ab4d8');
+    xpBar(16, 52, 112, 5, lead.exp, need);
+    label('XP ' + lead.exp + '/' + need, 16, 59, 8, '#8ab4d8');
   }
 
-  /* area banner */
   if (bannerTimer > 0){
     ctx.globalAlpha = Math.min(1, bannerTimer / 0.8);
     panel(VW / 2 - 95, 12, 190, 24, 'rgba(10,20,35,0.88)', '#3a6a9a');
@@ -1519,7 +1559,6 @@ function drawOverworld(){
     ctx.globalAlpha = 1;
   }
 
-  /* HEAL labels over world doors */
   if (!insideHouse){
     for (const door of [{x:6,y:5}, {x:14,y:5}]){
       const dpx = door.x * TILE - camX, dpy = door.y * TILE - camY;
@@ -1557,17 +1596,25 @@ function drawBattle(){
   ctx.beginPath(); ctx.ellipse(340, 148, 78, 20, 0, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.ellipse(136, 226, 92, 24, 0, 0, 7); ctx.fill();
 
+  /* Enemy sprite — 100x100 box, bottom at 148, centered at x=340 */
   if (battle.enemy){
-    const s = SPECIES[battle.enemy.species];
     const hurt = battle.enemyHurt > 0 ? (Math.random() - 0.5) * 6 : 0;
-    ctx.font = '54px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(s.emoji, 340 + hurt, 128);
+    const drew = drawMonSprite(battle.enemy.species, 340 + hurt - 50, 148 - 100, 100, 100, false);
+    if (!drew){
+      const s = SPECIES[battle.enemy.species];
+      ctx.font = '54px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.emoji, 340 + hurt, 128);
+    }
   }
+  /* Player sprite — 110x110 box, bottom at 232, centered at x=136 */
   if (battle.player){
-    const s = SPECIES[battle.player.species];
     const hurt = battle.playerHurt > 0 ? (Math.random() - 0.5) * 6 : 0;
-    ctx.font = '68px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(s.emoji, 136 + hurt, 200);
+    const drew = drawMonSprite(battle.player.species, 136 + hurt - 55, 232 - 110, 110, 110, false);
+    if (!drew){
+      const s = SPECIES[battle.player.species];
+      ctx.font = '68px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.emoji, 136 + hurt, 200);
+    }
   }
 
   if (battle.flash > 0){
@@ -1575,7 +1622,7 @@ function drawBattle(){
     ctx.fillRect(0, 0, VW, VH);
   }
 
-  /* enemy info */
+  /* Enemy info */
   if (battle.enemy){
     const e = battle.enemy;
     panel(14, 14, 214, 56);
@@ -1591,7 +1638,7 @@ function drawBattle(){
     }
   }
 
-  /* player info (with XP bar) */
+  /* Player info */
   if (battle.player){
     const p = battle.player;
     panel(250, 160, 218, 66);
@@ -1606,7 +1653,6 @@ function drawBattle(){
       roundRect(390, 189, 34, 12, 4); ctx.fill();
       label(STATUS_LABEL[p.status], 394, 190, 9, '#fff', 'left', true);
     }
-    /* XP bar */
     const need = expToNext(p.level);
     label('XP', 262, 204, 8, '#5a6a7a');
     xpBar(278, 206, 170, 4, p.exp, need);
@@ -1658,11 +1704,10 @@ function drawBattle(){
       label(mv.length > 15 ? mv.slice(0, 14) + '…' : mv, cx, cy, 12,
             sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
       label(m.type, cx + 128, cy + 3, 8, TYPE_COLORS[m.type] || '#8a8a9a', 'left', true);
-
       if (eType){
         const mult = typeMult(m.type, eType);
         const txt = mult === 2 ? '×2' : mult === 0.5 ? '×½' : '×1';
-        const col = mult > 2.5 ? '#1a8a2a' : mult > 1 ? '#2e8a3a' : mult < 0.75 ? '#c03030' : '#9a9aa8';
+        const col = mult > 1 ? '#2e8a3a' : mult < 1 ? '#c03030' : '#9a9aa8';
         label(txt, cx + 178, cy, 11, col, 'left', true);
       }
     });
@@ -1718,7 +1763,6 @@ function update(dt){
     if (here !== areaName){ areaName = here; bannerTimer = 2.4; }
     if (bannerTimer > 0) bannerTimer -= dt;
 
-    /* party screen toggle */
     if (partyOpen){
       if (CANCEL() || CONFIRM() || pressed.has('x')) partyOpen = false;
       return;
@@ -1737,10 +1781,7 @@ function update(dt){
       }
       return;
     }
-    if (pressed.has('x')){
-      partyOpen = true;
-      return;
-    }
+    if (pressed.has('x')){ partyOpen = true; return; }
     if (CONFIRM() && !insideHouse){
       const f = frontTile();
       const t = trainerAt(f.x, f.y);
