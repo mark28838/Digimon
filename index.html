@@ -272,45 +272,47 @@ const SPECIES = {
 const spritesheet = new Image();
 spritesheet.src = 'sprites/spritesheet.png';
 
-// Perfect mathematical grid boundaries
+// Pixel coordinates [x, y, width, height] based on the 256x256 image grid
 const SPRITE_COORDS = {
-  // Row 0
-  'Tung Tung Tung Sahur': [0, 0, 51, 85],
-  'Tralalero Tralala':    [51, 0, 51, 85],
-  'Bombardiro Crocodilo': [102, 0, 51, 85],
-  'Ballerina Cappuccina': [153, 0, 51, 85],
   // Row 1
-  'Bombombini Gusini':    [0, 85, 51, 85],
-  'Frigo Camelo':         [51, 85, 51, 85],
-  'Lirili Larila':        [102, 85, 51, 85],
-  'Cappuccino Assassino': [153, 85, 51, 85],
-  'Trulimero Trulicina':  [204, 85, 52, 85],
+  'Tung Tung Tung Sahur': [10, 8, 26, 74],
+  'Tralalero Tralala':    [56, 35, 42, 42],
+  'Bombardiro Crocodilo': [107, 18, 45, 55],
+  'Ballerina Cappuccina': [162, 12, 38, 74],
+  
   // Row 2
-  'Brr Brr Patapim':      [0, 170, 51, 86],
-  'Bobritto Bandito':     [51, 170, 51, 86],
-  'Chimpanzini Bananini': [102, 170, 51, 86],
-  'Boneca Ambalabu':      [153, 170, 51, 86]
+  'Bombombini Gusini':    [10, 95, 36, 74],
+  'Frigo Camelo':         [58, 95, 36, 70],
+  'Lirili Larila':        [110, 95, 36, 74],
+  'Cappuccino Assassino': [162, 105, 36, 60],
+  'Trulimero Trulicina':  [207, 90, 42, 72],
+  
+  // Row 3
+  'Brr Brr Patapim':      [5, 178, 40, 76],
+  'Bobritto Bandito':     [58, 185, 36, 66],
+  'Chimpanzini Bananini': [108, 172, 38, 80],
+  'Boneca Ambalabu':      [161, 178, 38, 76]
 };
 
-/* Draw a sprite from the spritesheet. Added "anchor" parameter to fix floating. */
-function drawMonSprite(species, x, y, w, h, flip, anchor = 'center'){
+/* Draw a sprite from the spritesheet with aspect ratio preserved. Returns true if drawn. */
+function drawMonSprite(species, x, y, w, h, flip){
   const coords = SPRITE_COORDS[species];
   if (!coords || !spritesheet.complete || spritesheet.naturalWidth === 0) return false;
   
   const [sx, sy, sw, sh] = coords;
   
+  // Calculate scaling to fit inside w x h while preserving aspect ratio
   const scale = Math.min(w / sw, h / sh);
   const dw = sw * scale;
   const dh = sh * scale;
-  
   const dx = x + (w - dw) / 2;
-  const dy = anchor === 'bottom' ? y + h - dh : y + (h - dh) / 2;
+  const dy = y + (h - dh) / 2;
   
   ctx.save();
   if (flip){
     ctx.translate(x + w / 2, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(spritesheet, sx, sy, sw, sh, -dw / 2, dy - y, dw, dh);
+    ctx.drawImage(spritesheet, sx, sy, sw, sh, -dw / 2, dy, dw, dh);
   } else {
     ctx.drawImage(spritesheet, sx, sy, sw, sh, dx, dy, dw, dh);
   }
@@ -318,15 +320,14 @@ function drawMonSprite(species, x, y, w, h, flip, anchor = 'center'){
   return true;
 }
 
-/* Convenience: try sprite, otherwise draw emoji in the same box. */
-function drawMonSpriteOrEmoji(species, x, y, w, h, emojiSize, anchor = 'center'){
-  if (drawMonSprite(species, x, y, w, h, false, anchor)) return;
+/* Convenience: try sprite, otherwise draw emoji in the same box center. */
+function drawMonSpriteOrEmoji(species, x, y, w, h, emojiSize){
+  if (drawMonSprite(species, x, y, w, h, false)) return;
   const sp = SPECIES[species];
   if (!sp) return;
   ctx.font = (emojiSize || Math.floor(Math.min(w, h) * 0.85)) + 'px serif';
-  ctx.textAlign = 'center'; 
-  ctx.textBaseline = anchor === 'bottom' ? 'bottom' : 'middle';
-  ctx.fillText(sp.emoji, x + w / 2, anchor === 'bottom' ? y + h - 4 : y + h / 2);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(sp.emoji, x + w / 2, y + h / 2);
 }
 
 /* ============================================================
@@ -1590,20 +1591,20 @@ function drawBattle(){
 
   if (battle.enemy){
     const hurt = battle.enemyHurt > 0 ? (Math.random() - 0.5) * 6 : 0;
-    const drew = drawMonSprite(battle.enemy.species, 340 + hurt - 50, 148 - 100, 100, 100, false, 'bottom');
+    const drew = drawMonSprite(battle.enemy.species, 340 + hurt - 50, 148 - 100, 100, 100, false);
     if (!drew){
       const s = SPECIES[battle.enemy.species];
-      ctx.font = '54px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.fillText(s.emoji, 340 + hurt, 148);
+      ctx.font = '54px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.emoji, 340 + hurt, 128);
     }
   }
   if (battle.player){
     const hurt = battle.playerHurt > 0 ? (Math.random() - 0.5) * 6 : 0;
-    const drew = drawMonSprite(battle.player.species, 136 + hurt - 55, 232 - 110, 110, 110, false, 'bottom');
+    const drew = drawMonSprite(battle.player.species, 136 + hurt - 55, 232 - 110, 110, 110, false);
     if (!drew){
       const s = SPECIES[battle.player.species];
-      ctx.font = '68px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.fillText(s.emoji, 136 + hurt, 232);
+      ctx.font = '68px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.emoji, 136 + hurt, 200);
     }
   }
 
