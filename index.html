@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Digimon Crimson</title>
+<title>Brainrot Crimson</title>
 <style>
   html, body {
     margin: 0; height: 100%;
@@ -18,6 +18,7 @@
     box-shadow: 0 0 0 3px #223, 0 12px 40px #000a;
     width: min(96vw, 900px);
     height: auto;
+    cursor: pointer;
   }
   #hint {
     position: absolute; bottom: -24px; left: 0; right: 0;
@@ -28,7 +29,7 @@
 <body>
 <div id="wrap">
   <canvas id="game" width="480" height="320"></canvas>
-  <div id="hint">Arrows / WASD = move &nbsp;·&nbsp; Z / Enter = confirm &nbsp;·&nbsp; X = back</div>
+  <div id="hint">Hold Arrows / WASD to move &nbsp;·&nbsp; Z / Enter = talk &amp; confirm &nbsp;·&nbsp; X = back &nbsp;·&nbsp; Click trainers to battle</div>
 </div>
 <script>
 "use strict";
@@ -54,12 +55,22 @@ addEventListener('keyup', e => {
   keys[k] = false;
 });
 
-const CONFIRM = () => pressed.has('z') || pressed.has('Enter') || pressed.has(' ');
-const CANCEL  = () => pressed.has('x') || pressed.has('Escape');
-const UP      = () => pressed.has('ArrowUp')    || pressed.has('w');
-const DOWN    = () => pressed.has('ArrowDown')  || pressed.has('s');
-const LEFT    = () => pressed.has('ArrowLeft')  || pressed.has('a');
-const RIGHT   = () => pressed.has('ArrowRight') || pressed.has('d');
+const CONFIRM       = () => pressed.has('z') || pressed.has('Enter') || pressed.has(' ');
+const CANCEL        = () => pressed.has('x') || pressed.has('Escape');
+const UP_PRESSED    = () => pressed.has('ArrowUp')    || pressed.has('w');
+const DOWN_PRESSED  = () => pressed.has('ArrowDown')  || pressed.has('s');
+const LEFT_PRESSED  = () => pressed.has('ArrowLeft')  || pressed.has('a');
+const RIGHT_PRESSED = () => pressed.has('ArrowRight') || pressed.has('d');
+
+const UP_HELD       = () => !!keys['ArrowUp']    || !!keys['w'];
+const DOWN_HELD     = () => !!keys['ArrowDown']  || !!keys['s'];
+const LEFT_HELD     = () => !!keys['ArrowLeft']  || !!keys['a'];
+const RIGHT_HELD    = () => !!keys['ArrowRight'] || !!keys['d'];
+
+const UP    = UP_PRESSED;
+const DOWN  = DOWN_PRESSED;
+const LEFT  = LEFT_PRESSED;
+const RIGHT = RIGHT_PRESSED;
 
 /* ============================================================
    1. TYPE CHART
@@ -79,10 +90,17 @@ const CHART = {
   Steel:   {Ice:2, Fire:.5, Water:.5, Steel:.5},
   Dragon:  {Dragon:2, Steel:.5, Holy:.5}
 };
-function typeMult(atkType, defType){
-  const row = CHART[atkType] || {};
-  return row[defType] !== undefined ? row[defType] : 1;
+function typeMult(a, d){
+  const row = CHART[a] || {};
+  return row[d] !== undefined ? row[d] : 1;
 }
+
+const TYPE_COLORS = {
+  Normal:'#a8a878', Fire:'#f08030', Water:'#6890f0', Ice:'#78c8c8',
+  Grass:'#5aa83a', Flying:'#a890f0', Bug:'#a8b820', Poison:'#a040a0',
+  Fighting:'#c03028', Dark:'#705848', Holy:'#d4a800', Steel:'#9a9ab8',
+  Dragon:'#7038f8'
+};
 
 /* ============================================================
    2. MOVES
@@ -120,103 +138,124 @@ const MOVES = {
    3. SPECIES
    ============================================================ */
 const SPECIES = {
-  Agumon: {
-    name:'Agumon', emoji:'🦖', type:'Fire', attr:'Vaccine',
-    base:{hp:44,atk:52,def:40,spa:50,spd:40,spe:45},
-    trait:'courage_ember', traitName:'Courage Ember',
-    learn:[['Pepper Breath',1],['Claw Attack',1],['Baby Flame',6],['Horn Attack',12]],
-    evo:{level:10,to:'Greymon'}, catchRate:45, yield:62
-  },
-  Greymon: {
-    name:'Greymon', emoji:'🦕', type:'Fire', attr:'Vaccine',
-    base:{hp:72,atk:78,def:64,spa:66,spd:56,spe:56},
-    trait:'horned_guard', traitName:'Horned Guard',
-    learn:[['Pepper Breath',1],['Horn Attack',1],['Nova Blast',1],['Metal Cannon',14]],
-    evo:null, catchRate:20, yield:150
-  },
-  Gabumon: {
-    name:'Gabumon', emoji:'🐺', type:'Ice', attr:'Data',
+  'Tralalero Tralala': {
+    name:'Tralalero Tralala', emoji:'🦈', type:'Water', attr:'Data',
     base:{hp:45,atk:46,def:45,spa:55,spd:50,spe:50},
-    trait:'pelt_insulation', traitName:'Pelt Insulation',
-    learn:[['Blue Blaster',1],['Claw Attack',1],['Ice Claw',8],['Quick Strike',12]],
-    evo:{level:10,to:'Garurumon'}, catchRate:45, yield:62
+    trait:'tidal_trick', traitName:'Nike Speed',
+    learn:[['Marching Fishes',1],['Body Blow',1],['Tidal Wave',9],['Ice Claw',13]],
+    evo:{level:10,to:'Mega Tralalero'}, catchRate:45, yield:62
   },
-  Garurumon: {
-    name:'Garurumon', emoji:'🐕', type:'Ice', attr:'Data',
-    base:{hp:68,atk:70,def:56,spa:72,spd:56,spe:74},
-    trait:'lupine_pace', traitName:'Lupine Pace',
-    learn:[['Blue Blaster',1],['Ice Claw',1],['Spiral Wing',1],['Tidal Wave',16]],
-    evo:null, catchRate:20, yield:150
+  'Bombardiro Crocodilo': {
+    name:'Bombardiro Crocodilo', emoji:'🐊', type:'Fire', attr:'Vaccine',
+    base:{hp:44,atk:52,def:40,spa:50,spd:40,spe:45},
+    trait:'courage_ember', traitName:'Bomber Burn',
+    learn:[['Pepper Breath',1],['Claw Attack',1],['Baby Flame',6],['Nova Blast',12]],
+    evo:{level:10,to:'Mega Bombardiro'}, catchRate:45, yield:62
   },
-  Patamon: {
-    name:'Patamon', emoji:'🐹', type:'Flying', attr:'Vaccine',
-    base:{hp:42,atk:40,def:38,spa:52,spd:48,spe:50},
-    trait:'hope_bubble', traitName:'Hope Bubble',
-    learn:[['Boom Bubble',1],['Quick Strike',1],['Spiral Wing',9],['Hand of Fate',13]],
-    evo:{level:10,to:'Angemon'}, catchRate:45, yield:62
-  },
-  Angemon: {
-    name:'Angemon', emoji:'👼', type:'Holy', attr:'Vaccine',
-    base:{hp:66,atk:58,def:55,spa:80,spd:72,spe:62},
-    trait:'holy_ward', traitName:'Holy Ward',
-    learn:[['Hand of Fate',1],["Heaven's Knuckle",1],['Spiral Wing',1],['Nova Blast',18]],
-    evo:null, catchRate:20, yield:150
-  },
-  Tentomon: {
-    name:'Tentomon', emoji:'🐞', type:'Bug', attr:'Data',
+  'Tung Tung Tung Sahur': {
+    name:'Tung Tung Tung Sahur', emoji:'🪵', type:'Grass', attr:'Data',
     base:{hp:46,atk:48,def:54,spa:48,spd:46,spe:38},
-    trait:'static_shell', traitName:'Static Shell',
-    learn:[['Electro Shocker',1],['Body Blow',1],['Horn Buster',9]],
-    evo:null, catchRate:60, yield:48
+    trait:'horned_guard', traitName:'Wooden Armor',
+    learn:[['Poison Ivy',1],['Body Blow',1],['Flower Cannon',9],['Horn Attack',13]],
+    evo:{level:10,to:'Sahur Gigante'}, catchRate:45, yield:62
   },
-  Palmon: {
-    name:'Palmon', emoji:'🌺', type:'Grass', attr:'Data',
+  'Brr Brr Patapim': {
+    name:'Brr Brr Patapim', emoji:'🌳', type:'Grass', attr:'Data',
     base:{hp:50,atk:50,def:48,spa:55,spd:52,spe:35},
-    trait:'photosynth', traitName:'Photosynth',
+    trait:'photosynth', traitName:'Tree Growth',
     learn:[['Poison Ivy',1],['Body Blow',1],['Flower Cannon',10]],
     evo:null, catchRate:60, yield:50
   },
-  Gomamon: {
-    name:'Gomamon', emoji:'🦭', type:'Water', attr:'Vaccine',
-    base:{hp:48,atk:46,def:46,spa:50,spd:48,spe:52},
-    trait:'tidal_trick', traitName:'Tidal Trick',
-    learn:[['Marching Fishes',1],['Body Blow',1],['Tidal Wave',10]],
-    evo:null, catchRate:60, yield:50
-  },
-  Biyomon: {
-    name:'Biyomon', emoji:'🐤', type:'Flying', attr:'Vaccine',
-    base:{hp:44,atk:44,def:40,spa:50,spd:44,spe:58},
-    trait:'spiral_wing', traitName:'Spiral Wing',
-    learn:[['Boom Bubble',1],['Quick Strike',1],['Spiral Wing',8]],
+  'Lirili Larila': {
+    name:'Lirili Larila', emoji:'🌵', type:'Grass', attr:'Data',
+    base:{hp:46,atk:48,def:54,spa:48,spd:46,spe:38},
+    trait:'static_shell', traitName:'Cactus Spikes',
+    learn:[['Poison Ivy',1],['Filth Kick',5],['Flower Cannon',10]],
     evo:null, catchRate:60, yield:48
   },
-  Gazimon: {
-    name:'Gazimon', emoji:'🐈‍⬛', type:'Dark', attr:'Virus',
+  'Cappuccino Assassino': {
+    name:'Cappuccino Assassino', emoji:'☕', type:'Dark', attr:'Virus',
     base:{hp:44,atk:54,def:40,spa:46,spd:38,spe:56},
-    trait:'touch_of_darkness', traitName:'Touch of Darkness',
+    trait:'touch_of_darkness', traitName:"Assassin's Touch",
     learn:[['Claw Attack',1],['Touch of Darkness',5],['Death Claw',12]],
     evo:null, catchRate:55, yield:55
   },
-  Numemon: {
-    name:'Numemon', emoji:'🐌', type:'Poison', attr:'Virus',
-    base:{hp:58,atk:38,def:52,spa:42,spd:50,spe:25},
-    trait:'waste_guard', traitName:'Waste Guard',
-    learn:[['Waste Sludge',1],['Body Blow',1],['Filth Kick',9]],
-    evo:null, catchRate:70, yield:40
+  'Bombombini Gusini': {
+    name:'Bombombini Gusini', emoji:'🦢', type:'Flying', attr:'Vaccine',
+    base:{hp:44,atk:44,def:40,spa:50,spd:44,spe:58},
+    trait:'spiral_wing', traitName:'Bomber Wings',
+    learn:[['Boom Bubble',1],['Quick Strike',1],['Spiral Wing',8]],
+    evo:null, catchRate:60, yield:48
   },
-  Leomon: {
-    name:'Leomon', emoji:'🦁', type:'Fighting', attr:'Vaccine',
+  'Chimpanzini Bananini': {
+    name:'Chimpanzini Bananini', emoji:'🍌', type:'Fighting', attr:'Vaccine',
     base:{hp:60,atk:74,def:56,spa:45,spd:50,spe:64},
-    trait:'beast_pride', traitName:"Beast King's Pride",
-    learn:[['Beast Knuckle',1],['Claw Attack',1],['Fist of the Beast King',15]],
+    trait:'horned_guard', traitName:'Banana Guard',
+    learn:[['Beast Knuckle',1],['Claw Attack',1],['Fist of the Beast King',14]],
     evo:null, catchRate:35, yield:110
   },
-  Devimon: {
-    name:'Devimon', emoji:'🦇', type:'Dark', attr:'Virus',
-    base:{hp:64,atk:66,def:52,spa:70,spd:56,spe:58},
-    trait:'touch_of_darkness', traitName:'Touch of Darkness',
-    learn:[['Touch of Darkness',1],['Death Claw',1],['Nova Blast',18]],
-    evo:null, catchRate:25, yield:130
+  'Frigo Camelo': {
+    name:'Frigo Camelo', emoji:'🧊', type:'Steel', attr:'Data',
+    base:{hp:52,atk:46,def:56,spa:48,spd:50,spe:40},
+    trait:'pelt_insulation', traitName:'Fridge Frost',
+    learn:[['Body Blow',1],['Ice Claw',5],['Metal Cannon',8]],
+    evo:null, catchRate:55, yield:60
+  },
+  'Trulimero Trulicina': {
+    name:'Trulimero Trulicina', emoji:'🚽', type:'Water', attr:'Virus',
+    base:{hp:58,atk:38,def:52,spa:42,spd:50,spe:25},
+    trait:'waste_guard', traitName:'Toilet Guard',
+    learn:[['Marching Fishes',1],['Waste Sludge',5],['Tidal Wave',10]],
+    evo:null, catchRate:70, yield:40
+  },
+  'La Vaca Saturno Saturnita': {
+    name:'La Vaca Saturno Saturnita', emoji:'🐄', type:'Holy', attr:'Vaccine',
+    base:{hp:66,atk:58,def:55,spa:80,spd:72,spe:62},
+    trait:'holy_ward', traitName:'Cosmic Shield',
+    learn:[['Hand of Fate',1],['Body Blow',1],["Heaven's Knuckle",12],['Nova Blast',15]],
+    evo:null, catchRate:30, yield:120
+  },
+  'Trippi Troppi': {
+    name:'Trippi Troppi', emoji:'🦐', type:'Water', attr:'Data',
+    base:{hp:42,atk:40,def:38,spa:52,spd:48,spe:50},
+    trait:'hope_bubble', traitName:'Shrimp Hope',
+    learn:[['Marching Fishes',1],['Quick Strike',1],['Tidal Wave',10]],
+    evo:null, catchRate:60, yield:50
+  },
+  'Boneca Ambalabu': {
+    name:'Boneca Ambalabu', emoji:'🐸', type:'Normal', attr:'Data',
+    base:{hp:48,atk:50,def:46,spa:44,spd:44,spe:56},
+    trait:'lupine_pace', traitName:'Tire Boost',
+    learn:[['Body Blow',1],['Claw Attack',1],['Horn Attack',10]],
+    evo:null, catchRate:60, yield:50
+  },
+  'Bobritto Bandito': {
+    name:'Bobritto Bandito', emoji:'🦫', type:'Dark', attr:'Virus',
+    base:{hp:50,atk:56,def:50,spa:46,spd:46,spe:52},
+    trait:'horned_guard', traitName:'Bandit Hide',
+    learn:[['Claw Attack',1],['Touch of Darkness',6],['Death Claw',12]],
+    evo:null, catchRate:55, yield:55
+  },
+  'Mega Tralalero': {
+    name:'Mega Tralalero', emoji:'🦈', type:'Water', attr:'Data',
+    base:{hp:72,atk:78,def:64,spa:66,spd:56,spe:80},
+    trait:'tidal_trick', traitName:'Mega Nike Speed',
+    learn:[['Marching Fishes',1],['Tidal Wave',1],['Ice Claw',1],['Nova Blast',16]],
+    evo:null, catchRate:20, yield:150
+  },
+  'Mega Bombardiro': {
+    name:'Mega Bombardiro', emoji:'🐊', type:'Fire', attr:'Vaccine',
+    base:{hp:74,atk:80,def:66,spa:68,spd:58,spe:58},
+    trait:'courage_ember', traitName:'Mega Bomber Burn',
+    learn:[['Pepper Breath',1],['Nova Blast',1],['Fist of the Beast King',1],['Metal Cannon',14]],
+    evo:null, catchRate:20, yield:150
+  },
+  'Sahur Gigante': {
+    name:'Sahur Gigante', emoji:'🪵', type:'Grass', attr:'Data',
+    base:{hp:78,atk:72,def:74,spa:60,spd:60,spe:44},
+    trait:'horned_guard', traitName:'Mega Wooden Armor',
+    learn:[['Poison Ivy',1],['Flower Cannon',1],['Horn Attack',1],["Heaven's Knuckle",16]],
+    evo:null, catchRate:20, yield:150
   }
 };
 
@@ -263,57 +302,224 @@ const STATUS_COLOR = { burn:'#e8663a', poison:'#a35bd6', para:'#d8c53a', freeze:
 /* ============================================================
    5. GAME STATE
    ============================================================ */
-const player = {
-  x: 6, y: 6, dir: 'down',
-  party: [],
-  steps: 0,
-  encounterCooldown: 0
-};
+const player = { x: 6, y: 7, dir: 'down', party: [], steps: 0, encounterCooldown: 0 };
 
 let state = 'starter';
 let starterCursor = 0;
-const STARTERS = ['Agumon','Gabumon','Patamon'];
+const STARTERS = ['Tralalero Tralala','Bombardiro Crocodilo','Tung Tung Tung Sahur'];
 let overworldMsg = null;
+let pendingTrainer = null;
+let areaName = '';
+let bannerTimer = 0;
+const camera = { x: 0, y: 0 };
+
+let insideHouse = null;      // null or 'care' / 'lodge'
+let returnPos = null;        // world position to return to after exiting
 
 /* ============================================================
-   6. MAP
+   6. WORLD MAP
    ============================================================ */
-const MAP_W = 32, MAP_H = 20, TILE = 24;
-const MAP = [
-  '################################',
-  '################################',
-  '##..........####################',
-  '##..HHHH....####################',
-  '##..HHHH....####################',
-  '##..HHDH....####################',
-  '##..........####################',
-  '##..........####################',
-  '##......................########',
-  '##......................########',
-  '########.....###################',
-  '########.....###################',
-  '##..............################',
-  '##..,,,,,,,,....################',
-  '##..,,,,,,,,....################',
-  '##..,,,,,,,,....################',
-  '##..............################',
-  '##..............################',
-  '################################',
-  '################################'
-].map(r => r.padEnd(MAP_W, '#').slice(0, MAP_W));
+const MAP_W = 60, MAP_H = 40, TILE = 24;
+const grid = [];
 
-const SOLID = new Set(['#','H','w']);
-function tileAt(x, y){
-  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return '#';
-  return MAP[y][x];
+function buildMap(){
+  for (let y = 0; y < MAP_H; y++) grid.push(new Array(MAP_W).fill('#'));
+  const rect = (x0, y0, x1, y1, ch) => {
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++)
+        if (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H) grid[y][x] = ch;
+  };
+
+  rect(3, 6, 24, 14, '.');
+  rect(4, 2, 8, 5, 'H');    grid[5][6]  = 'D';
+  rect(12, 2, 16, 5, 'H');  grid[5][14] = 'D';
+  rect(19, 9, 22, 11, '~');
+  grid[7][3]  = 'B'; grid[12][3]  = 'B';
+  grid[6][23] = 'B'; grid[13][24] = 'B';
+
+  rect(3, 15, 27, 28, '.');
+  rect(6, 18, 13, 24, ',');
+  rect(16, 20, 23, 26, ',');
+  grid[17][5]  = 'B'; grid[17][14] = 'B';
+  grid[25][16] = 'B'; grid[27][24] = 'B';
+
+  rect(25, 18, 31, 22, '.');
+
+  rect(30, 12, 52, 30, '.');
+  rect(34, 15, 41, 21, ',');
+  rect(44, 20, 50, 27, ',');
+  rect(45, 13, 49, 16, '~');
+  grid[12][31] = 'B'; grid[29][33] = 'B';
+  grid[12][51] = 'B'; grid[29][51] = 'B';
+
+  rect(30, 2, 56, 11, '.');
+  rect(30, 2, 56, 2, '#');
+  rect(30, 2, 30, 11, '#');
+  rect(56, 2, 56, 11, '#');
+  rect(30, 11, 36, 11, '#');
+  rect(43, 11, 56, 11, '#');
+  rect(34, 4, 37, 7, '#');
+  rect(43, 3, 46, 6, '#');
+  rect(50, 5, 53, 9, '#');
+  rect(31, 3, 33, 10, ',');
+  rect(38, 3, 42, 10, ',');
+  rect(47, 3, 49, 10, ',');
+  grid[5][32]  = 'B'; grid[9][32]  = 'B';
+  grid[4][48]  = 'B'; grid[8][54]  = 'B';
+  grid[10][44] = 'B';
 }
-function isWalkable(x, y){ return !SOLID.has(tileAt(x, y)); }
+buildMap();
+
+const SOLID = new Set(['#','H','~','B','w']);
 
 /* ============================================================
-   7. BATTLE ENGINE
+   6b. INTERIORS
+   ============================================================ */
+const INTERIORS = {
+  care: {
+    name:'Care Center',
+    w: 20, h: 13,
+    grid: [
+      '####################',
+      '#..................#',
+      '#..CCCCCC..........#',
+      '#..................#',
+      '#....UUUUUUUU......#',
+      '#....UUUUUUUU......#',
+      '#....UUUUUUUU......#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#.......EEE........#',
+      '####################'
+    ],
+    entry: { x: 9, y: 10 }
+  },
+  lodge: {
+    name:"Tamer's Lodge",
+    w: 20, h: 13,
+    grid: [
+      '####################',
+      '#..................#',
+      '#..................#',
+      '#....C.............#',
+      '#..................#',
+      '#....UUUUUUUU......#',
+      '#....UUUUUUUU......#',
+      '#....UUUUUUUU......#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#.......EEE........#',
+      '####################'
+    ],
+    entry: { x: 9, y: 10 }
+  }
+};
+
+function tileAt(x, y){
+  if (insideHouse){
+    const m = INTERIORS[insideHouse];
+    if (x < 0 || y < 0 || x >= m.w || y >= m.h) return '#';
+    return m.grid[y][x];
+  }
+  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return '#';
+  return grid[y][x];
+}
+
+function enterHouse(doorX, doorY){
+  let id;
+  if (doorX === 6  && doorY === 5) id = 'care';
+  else if (doorX === 14 && doorY === 5) id = 'lodge';
+  else return;
+
+  insideHouse = id;
+  returnPos = { x: doorX, y: doorY };
+  player.x = INTERIORS[id].entry.x;
+  player.y = INTERIORS[id].entry.y;
+  areaName = INTERIORS[id].name;
+  bannerTimer = 2.4;
+}
+
+function exitHouse(){
+  if (!insideHouse || !returnPos) return;
+  const pos = returnPos;
+  insideHouse = null;
+  returnPos = null;
+  player.x = pos.x;
+  player.y = pos.y;
+  areaName = 'Analog Town';
+  bannerTimer = 2.4;
+  player.encounterCooldown = 0.4;
+}
+
+/* ============================================================
+   7. TRAINERS
+   ============================================================ */
+const TRAINERS = [
+  { id:'timmy', name:'Tamer Timmy', x:18, y:19,
+    line:"Hey! You look weak! Let's battle!",
+    winLine:"Wow, you're actually strong...",
+    party:[['Boneca Ambalabu',6],['Bombombini Gusini',7]],
+    defeated:false, index:0 },
+  { id:'lake', name:'Lake Kid', x:46, y:25,
+    line:"My lake brainrot are the chillest around. Prove me wrong!",
+    winLine:"Chill... you beat me.",
+    party:[['Trippi Troppi',7],['Frigo Camelo',8],['Tralalero Tralala',8]],
+    defeated:false, index:0 },
+  { id:'ranger', name:'Forest Ranger', x:39, y:9,
+    line:"Nobody passes through the Whispering Forest without a battle!",
+    winLine:"The forest respects you now.",
+    party:[['Bobritto Bandito',9],['Cappuccino Assassino',10],['La Vaca Saturno Saturnita',11]],
+    defeated:false, index:0 }
+];
+
+function trainerAt(x, y){ return TRAINERS.find(t => t.x === x && t.y === y); }
+
+function isWalkable(x, y){
+  const ch = tileAt(x, y);
+  if (ch === '#') return false;
+  if (insideHouse) return true;
+  if (SOLID.has(ch)) return false;
+  if (trainerAt(x, y)) return false;
+  return true;
+}
+
+/* ============================================================
+   8. ENCOUNTER ZONES
+   ============================================================ */
+const ZONES = [
+  { name:'Whispering Forest', test:(x,y)=> x >= 30 && y <= 11,
+    pool:['Cappuccino Assassino','Bobritto Bandito','La Vaca Saturno Saturnita',
+          'Chimpanzini Bananini','Frigo Camelo'], minLv:6, maxLv:9 },
+  { name:'Mirror Lake Meadow', test:(x,y)=> x >= 30,
+    pool:['Frigo Camelo','Chimpanzini Bananini','Cappuccino Assassino',
+          'Bobritto Bandito','La Vaca Saturno Saturnita','Brr Brr Patapim'], minLv:4, maxLv:6 },
+  { name:'Analog Town', test:(x,y)=> y <= 14, pool:[], minLv:1, maxLv:1 },
+  { name:'Route 1', test:()=> true,
+    pool:['Boneca Ambalabu','Trippi Troppi','Lirili Larila',
+          'Brr Brr Patapim','Bombombini Gusini','Trulimero Trulicina'], minLv:3, maxLv:5 }
+];
+function zoneAt(x, y){ return ZONES.find(z => z.test(x, y)) || ZONES[ZONES.length - 1]; }
+
+function maybeEncounter(){
+  if (player.encounterCooldown > 0) return;
+  if (insideHouse) return;
+  if (tileAt(player.x, player.y) !== ',') return;
+  if (Math.random() > 0.13) return;
+  const z = zoneAt(player.x, player.y);
+  if (!z.pool.length) return;
+  const name = z.pool[Math.floor(Math.random() * z.pool.length)];
+  const lv = z.minLv + Math.floor(Math.random() * (z.maxLv - z.minLv + 1));
+  beginBattle(makeMon(name, lv), null);
+}
+
+/* ============================================================
+   9. BATTLE ENGINE
    ============================================================ */
 const battle = {
-  player: null, enemy: null,
+  player: null, enemy: null, trainer: null,
   queue: [], waiting: false, msg: '',
   menu: 'busy', cursor: 0, moveCursor: 0, swapCursor: 0,
   over: false, lost: false, exitTimer: 0,
@@ -347,16 +553,19 @@ function advanceMessage(){
   processQueue();
 }
 
-function startBattle(enemyMon){
+function beginBattle(enemyMon, trainer){
   const alive = player.party.find(m => m.hp > 0);
   if (!alive){
     for (const m of player.party){ m.hp = m.maxhp; m.status = null; }
-    player.x = 6; player.y = 6;
-    overworldMsg = 'Your Digimon were exhausted... You returned to town.';
+    player.x = 6; player.y = 7;
+    insideHouse = null;
+    returnPos = null;
+    overworldMsg = 'Your brainrot were exhausted... You returned to town.';
     return;
   }
   battle.player = alive;
   battle.enemy = enemyMon;
+  battle.trainer = trainer || null;
   battle.queue = [];
   battle.waiting = false;
   battle.over = false;
@@ -371,12 +580,16 @@ function startBattle(enemyMon){
   battle.playerHurt = 0;
   battle.enemyHurt = 0;
 
-  const en = SPECIES[enemyMon.species].name;
-  battle.queue.push({ msg: `A wild ${en} appeared!` });
+  if (trainer){
+    battle.queue.push({ msg: `${trainer.name} wants to battle!` });
+    battle.queue.push({ msg: `${trainer.name} sent out ${SPECIES[enemyMon.species].name}!` });
+  } else {
+    battle.queue.push({ msg: `A wild ${SPECIES[enemyMon.species].name} appeared!` });
+  }
   battle.queue.push({ msg: `Go! ${battle.player.nick}!` });
   if (SPECIES[battle.player.species].trait === 'lupine_pace'){
     battle.player.stages.spe = Math.min(6, battle.player.stages.spe + 1);
-    battle.queue.push({ msg: `${battle.player.nick}'s Lupine Pace raised its Speed!` });
+    battle.queue.push({ msg: `${battle.player.nick}'s Tire Boost raised its Speed!` });
   }
   state = 'battle';
   processQueue();
@@ -387,20 +600,17 @@ function calcDamage(att, def, move){
   const A = statOf(att, isPhys ? 'atk' : 'spa');
   const D = statOf(def, isPhys ? 'def' : 'spd');
   let dmg = Math.floor(Math.floor(Math.floor(2 * att.level / 5 + 2) * move.power * A / D) / 50) + 2;
-
   if (move.type === SPECIES[att.species].type) dmg = Math.floor(dmg * 1.5);
-
   const mult = typeMult(move.type, SPECIES[def.species].type);
   dmg = Math.floor(dmg * mult);
 
   const defTrait = SPECIES[def.species].trait;
   const attTrait = SPECIES[att.species].trait;
-
-  if (defTrait === 'pelt_insulation' && move.type === 'Ice')      dmg = Math.floor(dmg * 0.5);
-  if (defTrait === 'waste_guard'     && move.type === 'Poison')   dmg = Math.floor(dmg * 0.5);
-  if (defTrait === 'holy_ward'       && move.type === 'Dark')     dmg = Math.floor(dmg * 0.7);
-  if (defTrait === 'horned_guard'    && move.cat === 'phys')      dmg = Math.floor(dmg * 0.75);
-  if (attTrait === 'spiral_wing'     && move.type === 'Flying')   dmg = Math.floor(dmg * 1.2);
+  if (defTrait === 'pelt_insulation' && move.type === 'Ice')    dmg = Math.floor(dmg * 0.5);
+  if (defTrait === 'waste_guard'     && move.type === 'Poison') dmg = Math.floor(dmg * 0.5);
+  if (defTrait === 'holy_ward'       && move.type === 'Dark')   dmg = Math.floor(dmg * 0.7);
+  if (defTrait === 'horned_guard'    && move.cat === 'phys')    dmg = Math.floor(dmg * 0.75);
+  if (attTrait === 'spiral_wing'     && move.type === 'Flying') dmg = Math.floor(dmg * 1.2);
 
   dmg = Math.floor(dmg * (0.85 + Math.random() * 0.15));
   return { dmg: Math.max(1, dmg), mult };
@@ -447,7 +657,6 @@ function resolveMove(att, def, moveName, isPlayer){
     def.hp = Math.max(0, def.hp - dmg);
     battle.flash = 0.15;
     if (isPlayer) battle.enemyHurt = 0.25; else battle.playerHurt = 0.25;
-
     if (mult > 1)      steps.push({ msg: "It's super effective!" });
     else if (mult < 1) steps.push({ msg: "It's not very effective..." });
   }
@@ -465,7 +674,7 @@ function resolveMove(att, def, moveName, isPlayer){
   if (attTrait === 'courage_ember' && move.type === 'Fire' && def.hp > 0){
     if (Math.random() < 0.2 && canGetStatus(def, 'burn')){
       def.status = 'burn';
-      steps.push({ msg: `${defName} was burned by Courage Ember!` });
+      steps.push({ msg: `${defName} was burned by Bomber Burn!` });
     }
   }
   if (attTrait === 'tidal_trick' && move.type === 'Water' && def.hp > 0){
@@ -483,13 +692,13 @@ function resolveMove(att, def, moveName, isPlayer){
   if (defTrait === 'static_shell' && move.cat === 'phys' && att.hp > 0){
     if (Math.random() < 0.3 && canGetStatus(att, 'para')){
       att.status = 'para';
-      steps.push({ msg: `${attName} was paralyzed by Static Shell!` });
+      steps.push({ msg: `${attName} was paralyzed by Cactus Spikes!` });
     }
   }
   if (defTrait === 'waste_guard' && move.type === 'Poison' && att.hp > 0){
     if (canGetStatus(att, 'poison')){
       att.status = 'poison';
-      steps.push({ msg: `${attName} was poisoned by Waste Guard!` });
+      steps.push({ msg: `${attName} was poisoned by Toilet Guard!` });
     }
   }
   return steps;
@@ -500,9 +709,8 @@ function statusVerb(s){
 }
 
 function chooseEnemyMove(att, def){
-  const moves = att.moves;
-  let best = moves[0], bestScore = -1;
-  for (const mv of moves){
+  let best = att.moves[0], bestScore = -1;
+  for (const mv of att.moves){
     const m = MOVES[mv];
     const mult = typeMult(m.type, SPECIES[def.species].type);
     const score = (m.power || 20) * mult * (0.7 + Math.random() * 0.6);
@@ -564,7 +772,7 @@ function endOfTurn(){
     if (m.hp > 0 && trait === 'hope_bubble' && m.status){
       const heal = Math.max(1, Math.floor(m.maxhp / 16));
       m.hp = Math.min(m.maxhp, m.hp + heal);
-      steps.push({ msg: `${name}'s Hope Bubble restored HP!` });
+      steps.push({ msg: `${name}'s Shrimp Hope restored HP!` });
     }
     if (m.hp > 0 && trait === 'photosynth'){
       const heal = Math.max(1, Math.floor(m.maxhp / 16));
@@ -577,7 +785,24 @@ function endOfTurn(){
     steps.push({ msg: `Foe ${e.nick} fainted!` });
     steps.push({ fn: () => {
       const gain = Math.floor(SPECIES[e.species].yield * e.level / 6) + 5;
-      sayAll(gainExp(battle.player, gain));
+      const expSteps = gainExp(battle.player, gain);
+
+      if (battle.trainer){
+        const t = battle.trainer;
+        t.index++;
+        if (t.index < t.party.length){
+          const [sp, lv] = t.party[t.index];
+          battle.enemy = makeMon(sp, lv);
+          sayAll([...expSteps, { msg: `${t.name} sent out ${SPECIES[sp].name}!` }]);
+          return;
+        }
+        t.defeated = true;
+        sayAll([...expSteps, { msg: `You defeated ${t.name}!` }]);
+        battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 1.6; }});
+        return;
+      }
+
+      sayAll(expSteps);
       battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 1.2; }});
     }});
   } else if (p.hp <= 0){
@@ -588,7 +813,7 @@ function endOfTurn(){
         battle.player = alive;
         sayAll([{ msg: `Go! ${alive.nick}!` }]);
       } else {
-        sayAll([{ msg: `You have no Digimon left...` }, { msg: `You blacked out!` }]);
+        sayAll([{ msg: `You have no brainrot left...` }, { msg: `You blacked out!` }]);
         battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 1.4; battle.lost = true; }});
       }
     }});
@@ -608,7 +833,6 @@ function gainExp(mon, amount){
     recalcStats(mon);
     steps.push({ msg: `${mon.nick} grew to Lv.${mon.level}!` });
 
-    // learn moves for current form
     for (const [mv, lvl] of SPECIES[mon.species].learn){
       if (lvl === mon.level && !mon.moves.includes(mv)){
         if (mon.moves.length < 4) mon.moves.push(mv);
@@ -616,7 +840,6 @@ function gainExp(mon, amount){
       }
     }
 
-    // digivolve
     const s = SPECIES[mon.species];
     if (s.evo && mon.level >= s.evo.level){
       const from = mon.nick;
@@ -624,7 +847,7 @@ function gainExp(mon, amount){
       mon.nick = s.evo.to;
       recalcStats(mon);
       mon.hp = mon.maxhp;
-      steps.push({ msg: `What? ${from} digivolved into ${s.evo.to}!` });
+      steps.push({ msg: `What? ${from} evolved into ${s.evo.to}!` });
       for (const [mv, lvl] of SPECIES[mon.species].learn){
         if (lvl <= mon.level && !mon.moves.includes(mv)){
           if (mon.moves.length < 4) mon.moves.push(mv);
@@ -636,18 +859,23 @@ function gainExp(mon, amount){
 }
 
 function tryCatch(){
-  const e = battle.enemy;
-  const s = SPECIES[e.species];
   battle.menu = 'busy';
   battle.queue = [];
+  if (battle.trainer){
+    battle.queue.push({ msg: `You can't catch another trainer's brainrot!` });
+    processQueue();
+    return;
+  }
 
+  const e = battle.enemy;
+  const s = SPECIES[e.species];
   const hpFactor = 1 - e.hp / e.maxhp;
   let chance = 0.10 + hpFactor * 0.62;
   if (e.status) chance += 0.12;
   chance *= (s.catchRate / 55);
   chance = Math.max(0.03, Math.min(0.94, chance));
 
-  battle.queue.push({ msg: `You raised your Digivice...` });
+  battle.queue.push({ msg: `You raised your Brainrot Ball...` });
   battle.queue.push({ fn: () => {
     if (Math.random() < chance){
       sayAll([
@@ -672,13 +900,17 @@ function tryCatch(){
       }});
     }
   }});
-
   processQueue();
 }
 
 function tryRun(){
   battle.menu = 'busy';
   battle.queue = [];
+  if (battle.trainer){
+    battle.queue.push({ msg: `No! There's no running from a trainer battle!` });
+    processQueue();
+    return;
+  }
   if (Math.random() < 0.75){
     battle.queue.push({ msg: `Got away safely!` });
     battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 0.7; }});
@@ -715,53 +947,106 @@ function switchTo(index){
 function endBattle(){
   state = 'overworld';
   player.encounterCooldown = 0.6;
+  const t = battle.trainer;
+
   if (battle.lost){
     for (const m of player.party){ m.hp = m.maxhp; m.status = null; }
-    player.x = 6; player.y = 6;
+    player.x = 6; player.y = 7;
+    insideHouse = null;
+    returnPos = null;
     overworldMsg = 'You blacked out and woke up back in town.';
+    if (t) t.index = 0;
+  } else if (t){
+    overworldMsg = `${t.name}: ${t.winLine}`;
   }
+
+  battle.trainer = null;
   battle.lost = false;
   battle.over = false;
 }
 
 /* ============================================================
-   8. OVERWORLD
+   10. OVERWORLD
    ============================================================ */
-const WILD_POOL = ['Tentomon','Palmon','Gomamon','Biyomon','Gazimon','Numemon','Leomon','Gabumon'];
-function wildLevel(){ return 3 + Math.floor(Math.random() * 4); }
-
-function maybeEncounter(){
-  if (player.encounterCooldown > 0) return;
-  if (tileAt(player.x, player.y) !== ',') return;
-  if (Math.random() > 0.13) return;
-  const name = WILD_POOL[Math.floor(Math.random() * WILD_POOL.length)];
-  startBattle(makeMon(name, wildLevel()));
+function tryHeal(){
+  const needs = player.party.some(m => m.hp < m.maxhp || m.status);
+  if (!needs){
+    overworldMsg = 'Your brainrot are already in perfect health!';
+    return;
+  }
+  for (const m of player.party){
+    m.hp = m.maxhp;
+    m.status = null;
+    m.stages = {atk:0,def:0,spa:0,spd:0,spe:0};
+  }
+  overworldMsg = 'The healing station restored your party — HP and status fully healed!';
 }
 
+function talkToTrainer(t){
+  pendingTrainer = t;
+  if (t.defeated){
+    overworldMsg = `${t.name}: Back for more? Let's battle again!`;
+  } else {
+    overworldMsg = `${t.name}: ${t.line}`;
+  }
+}
+
+function frontTile(){
+  const d = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] }[player.dir];
+  return { x: player.x + d[0], y: player.y + d[1] };
+}
+
+const MOVE_INTERVAL = 0.13;
 const moveCooldown = { t: 0 };
+
 function updateOverworld(dt){
   if (player.encounterCooldown > 0) player.encounterCooldown -= dt;
 
+  if (pressed.has('w') || pressed.has('a') || pressed.has('s') || pressed.has('d') ||
+      pressed.has('ArrowUp') || pressed.has('ArrowDown') ||
+      pressed.has('ArrowLeft') || pressed.has('ArrowRight')){
+    moveCooldown.t = 0;
+  }
+
   moveCooldown.t -= dt;
+
   let dx = 0, dy = 0;
-  if (LEFT())       { dx = -1; player.dir = 'left'; }
-  else if (RIGHT()) { dx = 1;  player.dir = 'right'; }
-  else if (UP())    { dy = -1; player.dir = 'up'; }
-  else if (DOWN())  { dy = 1;  player.dir = 'down'; }
+  if (LEFT_HELD())       { dx = -1; player.dir = 'left'; }
+  else if (RIGHT_HELD()) { dx = 1;  player.dir = 'right'; }
+  else if (UP_HELD())    { dy = -1; player.dir = 'up'; }
+  else if (DOWN_HELD())  { dy = 1;  player.dir = 'down'; }
 
   if ((dx || dy) && moveCooldown.t <= 0){
-    moveCooldown.t = 0.13;
+    moveCooldown.t = MOVE_INTERVAL;
     const nx = player.x + dx, ny = player.y + dy;
     if (isWalkable(nx, ny)){
       player.x = nx; player.y = ny;
       player.steps++;
+
+      const ch = tileAt(nx, ny);
+
+      if (!insideHouse && ch === 'D'){ enterHouse(nx, ny); return; }
+      if (insideHouse && ch === 'E'){ exitHouse(); return; }
+      if (insideHouse && ch === 'C'){ tryHeal(); return; }
+
       maybeEncounter();
     }
   }
 }
 
+canvas.addEventListener('click', ev => {
+  if (state !== 'overworld' || overworldMsg || insideHouse) return;
+  const r = canvas.getBoundingClientRect();
+  const mx = (ev.clientX - r.left) * (VW / r.width);
+  const my = (ev.clientY - r.top) * (VH / r.height);
+  const wx = Math.floor((mx + camera.x) / TILE);
+  const wy = Math.floor((my + camera.y) / TILE);
+  const t = trainerAt(wx, wy);
+  if (t) talkToTrainer(t);
+});
+
 /* ============================================================
-   9. DRAW HELPERS
+   11. DRAW HELPERS
    ============================================================ */
 function roundRect(x, y, w, h, r){
   ctx.beginPath();
@@ -784,6 +1069,15 @@ function label(str, x, y, size, color, align, bold){
   ctx.textAlign = align;
   ctx.textBaseline = 'top';
   ctx.fillText(str, x, y);
+}
+function typeBadge(type, x, y, size){
+  size = size || 8;
+  ctx.font = 'bold ' + size + 'px monospace';
+  const w = Math.ceil(ctx.measureText(type).width) + 8;
+  ctx.fillStyle = TYPE_COLORS[type] || '#888888';
+  roundRect(x, y, w, size + 5, 3); ctx.fill();
+  label(type, x + w / 2, y + 2, size, '#ffffff', 'center', true);
+  return w;
 }
 function hpBar(x, y, w, h, cur, max){
   ctx.fillStyle = '#2a2a3a'; roundRect(x, y, w, h, h / 2); ctx.fill();
@@ -808,9 +1102,10 @@ function wrapText(text, x, y, maxW, lineH, size, color){
   }
   if (line) ctx.fillText(line, x, ly);
 }
+function hash2(x, y){ return ((x * 73856093) ^ (y * 19349663)) >>> 0; }
 
 /* ============================================================
-   10. STARTER SCREEN
+   12. STARTER SCREEN
    ============================================================ */
 function traitBlurb(key){
   return {
@@ -825,18 +1120,17 @@ function traitBlurb(key){
     tidal_trick:        'Water moves may lower the foe\'s Speed.',
     spiral_wing:        'Flying moves gain 20% power and never miss.',
     touch_of_darkness:  'Physical moves may inflict a curse.',
-    waste_guard:        'Takes half damage from Poison; poisons Poison attackers.',
-    beast_pride:        'Attack rises when the foe uses a status move.'
+    waste_guard:        'Takes half damage from Poison; poisons Poison attackers.'
   }[key] || '';
 }
 
 function drawStarter(){
   const g = ctx.createLinearGradient(0, 0, 0, VH);
-  g.addColorStop(0, '#1b2a4a'); g.addColorStop(1, '#0d1525');
+  g.addColorStop(0, '#2a1b4a'); g.addColorStop(1, '#150d25');
   ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
 
-  label('DIGIMON CRIMSON', VW / 2, 26, 24, '#ffd257', 'center', true);
-  label('Choose your partner', VW / 2, 60, 12, '#9ab8d8', 'center');
+  label('BRAINROT CRIMSON', VW / 2, 26, 24, '#ffd257', 'center', true);
+  label('Choose your brainrot partner', VW / 2, 60, 12, '#c8a8e8', 'center');
 
   const cw = 132, ch = 150, gap = 16;
   const totalW = cw * 3 + gap * 2;
@@ -848,18 +1142,18 @@ function drawStarter(){
     const y = 88;
     const sel = i === starterCursor;
 
-    ctx.fillStyle = sel ? '#2c4470' : '#1a2a44';
+    ctx.fillStyle = sel ? '#4a2c70' : '#2a1a44';
     roundRect(x, y, cw, ch, 10); ctx.fill();
-    ctx.strokeStyle = sel ? '#ffd257' : '#35507a';
+    ctx.strokeStyle = sel ? '#ffd257' : '#55357a';
     ctx.lineWidth = sel ? 3 : 2;
     roundRect(x, y, cw, ch, 10); ctx.stroke();
 
     ctx.font = '46px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(s.emoji, x + cw / 2, y + 46);
 
-    label(s.name, x + cw / 2, y + 78, 14, '#ffffff', 'center', true);
-    label(s.type, x + cw / 2, y + 98, 11, '#8fd0ff', 'center');
-    label(s.traitName, x + cw / 2, y + 116, 9, '#ffd257', 'center');
+    label(s.name, x + cw / 2, y + 78, 10, '#ffffff', 'center', true);
+    typeBadge(s.type, x + cw / 2 - 20, y + 94, 9);
+    label(s.traitName, x + cw / 2, y + 116, 8, '#ffd257', 'center');
 
     if (sel){
       ctx.fillStyle = '#ffd257';
@@ -869,49 +1163,206 @@ function drawStarter(){
   });
 
   const s = SPECIES[STARTERS[starterCursor]];
-  panel(30, 252, VW - 60, 52, '#101c30', '#35507a');
+  panel(30, 252, VW - 60, 52, '#101c30', '#55357a');
   label('Trait — ' + s.traitName, 42, 260, 11, '#ffd257', 'left', true);
-  label(traitBlurb(s.trait), 42, 276, 10, '#b8cce4');
+  label(traitBlurb(s.trait), 42, 276, 10, '#c8d4e4');
 
-  label('← → to choose   ·   Z to confirm', VW / 2, 310, 10, '#6a86a8', 'center');
+  label('← → to choose   ·   Z to confirm', VW / 2, 310, 10, '#8a7aa8', 'center');
 }
 
 /* ============================================================
-   11. OVERWORLD RENDER
+   13. TILE RENDER — WORLD
    ============================================================ */
-function drawTile(ch, px, py){
+function drawWorldTile(ch, px, py, tx, ty){
   switch (ch){
-    case '#':
+    case '#': {
       ctx.fillStyle = '#1d4a2a'; ctx.fillRect(px, py, TILE, TILE);
-      ctx.fillStyle = '#26603a'; ctx.fillRect(px + 3, py + 3, TILE - 6, TILE - 6);
+      ctx.fillStyle = '#26603a'; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
       ctx.fillStyle = '#2f7548';
-      ctx.beginPath(); ctx.arc(px + 8, py + 8, 5, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(px + 16, py + 15, 5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(px + 8,  py + 9,  6, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(px + 16, py + 14, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = '#3a8a55';
+      ctx.beginPath(); ctx.arc(px + 14, py + 7, 4, 0, 7); ctx.fill();
+      if (hash2(tx, ty) % 5 === 0){
+        ctx.fillStyle = '#e0405a';
+        ctx.beginPath(); ctx.arc(px + 7,  py + 7,  2,   0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + 17, py + 12, 2,   0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + 12, py + 16, 1.6, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ff8fa3';
+        ctx.beginPath(); ctx.arc(px + 6.5, py + 6.4, 0.8, 0, 7); ctx.fill();
+      }
       break;
-    case ',':
+    }
+    case ',': {
       ctx.fillStyle = '#2e7d3a'; ctx.fillRect(px, py, TILE, TILE);
       ctx.strokeStyle = '#3fa04c'; ctx.lineWidth = 2;
       for (let i = 0; i < 3; i++){
         const bx = px + 5 + i * 7, by = py + TILE - 4;
         ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 1, by - 10); ctx.stroke();
       }
+      if (hash2(tx, ty) % 9 === 0){
+        ctx.fillStyle = '#ff7ab0';
+        ctx.beginPath(); ctx.arc(px + 17, py + 7, 2.2, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ffe07a';
+        ctx.beginPath(); ctx.arc(px + 17, py + 7, 0.9, 0, 7); ctx.fill();
+      }
       break;
-    case 'H':
+    }
+    case 'B': {
+      ctx.fillStyle = '#1d4a2a'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#2b6e3c';
+      ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2 + 2, TILE / 2 - 2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#3c8a4e';
+      ctx.beginPath(); ctx.arc(px + TILE / 2 - 3, py + TILE / 2 - 2, TILE / 3, 0, 7); ctx.fill();
+      const pts = [[6,8],[16,7],[10,15],[17,16]];
+      ctx.fillStyle = '#e23a5a';
+      for (const [bx, by] of pts){ ctx.beginPath(); ctx.arc(px + bx, py + by, 2.2, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#ff7a92';
+      for (const [bx, by] of pts){ ctx.beginPath(); ctx.arc(px + bx - 0.7, py + by - 0.8, 0.9, 0, 7); ctx.fill(); }
+      break;
+    }
+    case '~': {
+      ctx.fillStyle = '#2a6db0'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#3a86d0'; ctx.fillRect(px, py, TILE, TILE / 2);
+      const t = performance.now() / 600;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 2; i++){
+        const wy = py + 7 + i * 10;
+        ctx.beginPath();
+        ctx.moveTo(px + 2, wy);
+        for (let k = 0; k <= 4; k++){
+          const wx = px + 2 + k * 5;
+          ctx.lineTo(wx, wy + Math.sin(t + tx + ty + k) * 1.8);
+        }
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'H': {
       ctx.fillStyle = '#8a6a4a'; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = '#a8835c'; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
       ctx.fillStyle = '#6d5238'; ctx.fillRect(px + 4, py + 8, TILE - 8, 3);
       break;
-    case 'D':
+    }
+    case 'D': {
       ctx.fillStyle = '#6d5238'; ctx.fillRect(px, py, TILE, TILE);
-      ctx.fillStyle = '#c9a06a'; ctx.fillRect(px + 4, py + 4, TILE - 8, TILE - 4);
-      ctx.fillStyle = '#ffd257'; ctx.fillRect(px + TILE - 9, py + 12, 3, 3);
+      ctx.fillStyle = '#e8dcc0'; ctx.fillRect(px + 3, py + 2, TILE - 6, TILE - 2);
+      ctx.fillStyle = '#c8b898'; ctx.fillRect(px + 3, py + TILE - 5, TILE - 6, 3);
+      ctx.fillStyle = '#e04040';
+      ctx.fillRect(px + 10, py + 6, 4, 12);
+      ctx.fillRect(px + 6, py + 10, 12, 4);
       break;
-    default:
+    }
+    default: {
       ctx.fillStyle = '#c9b48a'; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = '#d6c49c'; ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
+      const h = hash2(tx, ty);
+      if (h % 13 === 0){
+        ctx.fillStyle = '#e8a0c0';
+        ctx.beginPath(); ctx.arc(px + 8, py + 9, 2, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ffe07a';
+        ctx.beginPath(); ctx.arc(px + 8, py + 9, 0.9, 0, 7); ctx.fill();
+      } else if (h % 17 === 0){
+        ctx.fillStyle = '#a8d0a0';
+        ctx.fillRect(px + 14, py + 15, 3, 2);
+      }
+    }
   }
 }
 
+/* ============================================================
+   14. TILE RENDER — INTERIOR
+   ============================================================ */
+function drawInteriorTile(ch, px, py, tx, ty){
+  switch (ch){
+    case '#': {
+      // wood-paneled wall
+      ctx.fillStyle = '#3a2230'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#4c3040'; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+      // panel lines
+      ctx.fillStyle = '#3a2230';
+      ctx.fillRect(px, py + 11, TILE, 2);
+      ctx.fillRect(px + 11, py, 2, 11);
+      ctx.fillRect(px + 5, py + 13, 2, TILE - 13);
+      ctx.fillRect(px + 17, py + 13, 2, TILE - 13);
+      break;
+    }
+    case 'U': {
+      // rug
+      ctx.fillStyle = '#c8a878'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#a84050'; ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
+      ctx.strokeStyle = '#e0a030'; ctx.lineWidth = 2;
+      ctx.strokeRect(px + 3, py + 3, TILE - 6, TILE - 6);
+      // diamond pattern
+      ctx.fillStyle = '#e0a030';
+      ctx.beginPath();
+      ctx.moveTo(px + TILE/2, py + 7);
+      ctx.lineTo(px + TILE - 7, py + TILE/2);
+      ctx.lineTo(px + TILE/2, py + TILE - 7);
+      ctx.lineTo(px + 7, py + TILE/2);
+      ctx.closePath(); ctx.fill();
+      break;
+    }
+    case 'C': {
+      // floor beneath
+      ctx.fillStyle = ((tx + ty) % 2 === 0) ? '#d4b888' : '#c8a878';
+      ctx.fillRect(px, py, TILE, TILE);
+      // pulsing glow
+      const pulse = Math.sin(performance.now() / 320) * 0.3 + 0.7;
+      ctx.fillStyle = `rgba(255, 120, 120, ${pulse * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(px + TILE/2, py + TILE/2, TILE/2, 0, 7);
+      ctx.fill();
+      // base pad
+      ctx.fillStyle = '#4a6a9a';
+      roundRect(px + 3, py + 5, TILE - 6, TILE - 10, 3); ctx.fill();
+      // screen
+      ctx.fillStyle = '#7ac0e8';
+      ctx.fillRect(px + 6, py + 8, TILE - 12, 4);
+      // red cross
+      ctx.fillStyle = '#e04040';
+      ctx.fillRect(px + 10, py + 14, 4, 5);
+      ctx.fillRect(px + 8,  py + 15, 8, 3);
+      break;
+    }
+    case 'E': {
+      // floor
+      ctx.fillStyle = '#c8a878'; ctx.fillRect(px, py, TILE, TILE);
+      // door
+      ctx.fillStyle = '#6a3a1a';
+      roundRect(px + 3, py + 1, TILE - 6, TILE - 1, 3); ctx.fill();
+      ctx.fillStyle = '#8a5a2a';
+      ctx.fillRect(px + 5, py + 3, TILE - 10, 6);
+      // window
+      ctx.fillStyle = '#a8e0ff';
+      ctx.fillRect(px + 8, py + 12, 8, 6);
+      // handle
+      ctx.fillStyle = '#ffd257';
+      ctx.beginPath();
+      ctx.arc(px + TILE - 7, py + TILE - 8, 1.8, 0, 7);
+      ctx.fill();
+      break;
+    }
+    default: {
+      // checkered wood floor
+      ctx.fillStyle = ((tx + ty) % 2 === 0) ? '#d4b888' : '#c8a878';
+      ctx.fillRect(px, py, TILE, TILE);
+      // wood grain
+      ctx.fillStyle = 'rgba(120, 80, 40, 0.18)';
+      ctx.fillRect(px + 3, py + 7, TILE - 6, 1);
+      ctx.fillRect(px + 3, py + 16, TILE - 6, 1);
+    }
+  }
+}
+
+function drawTile(ch, px, py, tx, ty){
+  if (insideHouse) drawInteriorTile(ch, px, py, tx, ty);
+  else             drawWorldTile(ch, px, py, tx, ty);
+}
+
+/* ============================================================
+   15. ENTITIES
+   ============================================================ */
 function drawPlayer(px, py){
   const bob = Math.floor(performance.now() / 220) % 2 === 0 ? 0 : 1;
   ctx.fillStyle = 'rgba(0,0,0,0.2)';
@@ -927,33 +1378,100 @@ function drawPlayer(px, py){
   } else if (player.dir === 'right'){
     ctx.fillRect(px + 13, py + 6 + bob, 2, 2);
   } else if (player.dir === 'down'){
-    ctx.fillRect(px + 9, py + 6 + bob, 2, 2);
+    ctx.fillRect(px + 9,  py + 6 + bob, 2, 2);
     ctx.fillRect(px + 13, py + 6 + bob, 2, 2);
   }
 }
 
-function drawOverworld(){
-  const camX = Math.max(0, Math.min(MAP_W * TILE - VW, player.x * TILE + TILE / 2 - VW / 2));
-  const camY = Math.max(0, Math.min(MAP_H * TILE - VH, player.y * TILE + TILE / 2 - VH / 2));
+function drawTrainer(t, px, py){
+  if (px < -TILE || px > VW || py < -TILE || py > VH) return;
+  const bob = Math.floor(performance.now() / 300 + t.x) % 2 === 0 ? 0 : 1;
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 3, 7, 3, 0, 0, 7); ctx.fill();
 
-  ctx.fillStyle = '#121a12'; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = t.defeated ? '#5a5a6a' : '#6a2ab0';
+  ctx.fillRect(px + 7, py + 10 + bob, 10, 10);
+  ctx.fillStyle = '#f0c8a0';
+  ctx.fillRect(px + 8, py + 4 + bob, 8, 8);
+  ctx.fillStyle = t.defeated ? '#44444f' : '#ffd257';
+  ctx.fillRect(px + 7, py + 2 + bob, 10, 4);
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(px + 9,  py + 7 + bob, 2, 2);
+  ctx.fillRect(px + 13, py + 7 + bob, 2, 2);
 
-  const x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
-  for (let y = y0; y <= y0 + Math.ceil(VH / TILE) + 1; y++){
-    for (let x = x0; x <= x0 + Math.ceil(VW / TILE) + 1; x++){
-      drawTile(tileAt(x, y), x * TILE - camX, y * TILE - camY);
-    }
+  if (!t.defeated && Math.floor(performance.now() / 400) % 2 === 0){
+    ctx.fillStyle = '#ffe24a';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText('!', px + TILE / 2, py - 1);
   }
+}
 
+/* ============================================================
+   16. OVERWORLD RENDER
+   ============================================================ */
+function drawOverworld(){
+  const mw = insideHouse ? INTERIORS[insideHouse].w : MAP_W;
+  const mh = insideHouse ? INTERIORS[insideHouse].h : MAP_H;
+
+  const mapPxW = mw * TILE, mapPxH = mh * TILE;
+  const camX = mapPxW > VW
+    ? Math.max(0, Math.min(mapPxW - VW, player.x * TILE + TILE / 2 - VW / 2))
+    : Math.floor((mapPxW - VW) / 2);
+  const camY = mapPxH > VH
+    ? Math.max(0, Math.min(mapPxH - VH, player.y * TILE + TILE / 2 - VH / 2))
+    : Math.floor((mapPxH - VH) / 2);
+
+  camera.x = camX; camera.y = camY;
+
+  ctx.fillStyle = insideHouse ? '#1a1218' : '#121a12';
+  ctx.fillRect(0, 0, VW, VH);
+
+  const x0 = Math.floor(camX / TILE) - 1, y0 = Math.floor(camY / TILE) - 1;
+  const x1 = x0 + Math.ceil(VW / TILE) + 2, y1 = y0 + Math.ceil(VH / TILE) + 2;
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++)
+      drawTile(tileAt(x, y), x * TILE - camX, y * TILE - camY, x, y);
+
+  if (!insideHouse){
+    for (const t of TRAINERS) drawTrainer(t, t.x * TILE - camX, t.y * TILE - camY);
+  }
   drawPlayer(player.x * TILE - camX, player.y * TILE - camY);
 
+  /* HUD */
   panel(8, 8, 128, 46, 'rgba(14,26,42,0.85)', '#3a6a9a');
   const lead = player.party[0];
   if (lead){
-    label(lead.nick, 16, 14, 11, '#ffffff', 'left', true);
+    const short = lead.nick.length > 14 ? lead.nick.slice(0, 13) + '…' : lead.nick;
+    label(short, 16, 14, 10, '#ffffff', 'left', true);
     label('Lv.' + lead.level, 128, 14, 10, '#9ab8d8', 'right');
     hpBar(16, 30, 112, 7, lead.hp, lead.maxhp);
     label(lead.hp + '/' + lead.maxhp, 16, 40, 9, '#b8cce4');
+    label(SPECIES[lead.species].type, 128, 40, 9, TYPE_COLORS[SPECIES[lead.species].type] || '#b8cce4', 'right', true);
+  }
+
+  /* area banner */
+  if (bannerTimer > 0){
+    ctx.globalAlpha = Math.min(1, bannerTimer / 0.8);
+    panel(VW / 2 - 95, 12, 190, 24, 'rgba(10,20,35,0.88)', '#3a6a9a');
+    label(areaName, VW / 2, 19, 12, '#ffe08a', 'center', true);
+    ctx.globalAlpha = 1;
+  }
+
+  /* HEAL label above world doors */
+  if (!insideHouse){
+    for (const door of [{x:6,y:5}, {x:14,y:5}]){
+      const dpx = door.x * TILE - camX, dpy = door.y * TILE - camY;
+      if (dpx > -TILE && dpx < VW && dpy > -TILE && dpy < VH){
+        if (Math.floor(performance.now() / 500) % 2 === 0){
+          ctx.fillStyle = '#ffd257';
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText('HEAL', dpx + TILE / 2, dpy - 2);
+        }
+      }
+    }
   }
 
   if (overworldMsg){
@@ -965,7 +1483,7 @@ function drawOverworld(){
 }
 
 /* ============================================================
-   12. BATTLE RENDER
+   17. BATTLE RENDER
    ============================================================ */
 function drawBattle(){
   const g = ctx.createLinearGradient(0, 0, 0, VH);
@@ -997,7 +1515,9 @@ function drawBattle(){
   if (battle.enemy){
     const e = battle.enemy;
     panel(14, 14, 214, 56);
-    label(e.nick, 26, 22, 13, '#2a2a3a', 'left', true);
+    const short = e.nick.length > 12 ? e.nick.slice(0, 11) + '…' : e.nick;
+    label(short, 26, 22, 11, '#2a2a3a', 'left', true);
+    typeBadge(SPECIES[e.species].type, 132, 20, 8);
     label('Lv.' + e.level, 216, 22, 11, '#2a2a3a', 'right');
     hpBar(26, 42, 190, 8, e.hp, e.maxhp);
     if (e.status){
@@ -1010,7 +1530,9 @@ function drawBattle(){
   if (battle.player){
     const p = battle.player;
     panel(252, 168, 214, 62);
-    label(p.nick, 264, 176, 13, '#2a2a3a', 'left', true);
+    const short = p.nick.length > 12 ? p.nick.slice(0, 11) + '…' : p.nick;
+    label(short, 264, 176, 11, '#2a2a3a', 'left', true);
+    typeBadge(SPECIES[p.species].type, 360, 174, 8);
     label('Lv.' + p.level, 454, 176, 11, '#2a2a3a', 'right');
     hpBar(264, 196, 190, 8, p.hp, p.maxhp);
     label(p.hp + '/' + p.maxhp, 264, 208, 10, '#2a2a3a');
@@ -1031,7 +1553,7 @@ function drawBattle(){
   }
 
   if (battle.menu === 'main' && battle.player){
-    const opts = ['FIGHT', 'DIGIVICE', 'SWAP', 'RUN'];
+    const opts = ['FIGHT', 'BRAINROT BALL', 'SWAP', 'RUN'];
     opts.forEach((o, i) => {
       const cx = 40 + (i % 2) * 116;
       const cy = VH - 64 + Math.floor(i / 2) * 26;
@@ -1042,7 +1564,7 @@ function drawBattle(){
         ctx.moveTo(cx - 12, cy + 3); ctx.lineTo(cx - 4, cy + 8); ctx.lineTo(cx - 12, cy + 13);
         ctx.fill();
       }
-      label(o, cx, cy, 13, sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
+      label(o, cx, cy, 10, sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
     });
     const sp = SPECIES[battle.player.species];
     label('Trait: ' + sp.traitName, 278, VH - 66, 10, '#a07a20');
@@ -1051,8 +1573,8 @@ function drawBattle(){
   }
 
   if (battle.menu === 'moves' && battle.player){
-    const p = battle.player;
-    p.moves.forEach((mv, i) => {
+    const eType = battle.enemy ? SPECIES[battle.enemy.species].type : null;
+    battle.player.moves.forEach((mv, i) => {
       const m = MOVES[mv];
       const cx = 36 + (i % 2) * 218;
       const cy = VH - 64 + Math.floor(i / 2) * 26;
@@ -1065,7 +1587,14 @@ function drawBattle(){
       }
       label(mv.length > 15 ? mv.slice(0, 14) + '…' : mv, cx, cy, 12,
             sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
-      label(m.type, cx + 150, cy + 2, 8, '#8a8a9a');
+      label(m.type, cx + 128, cy + 3, 8, TYPE_COLORS[m.type] || '#8a8a9a', 'left', true);
+
+      if (eType){
+        const mult = typeMult(m.type, eType);
+        const txt = mult === 2 ? '×2' : mult === 0.5 ? '×½' : '×1';
+        const col = mult > 1 ? '#2e8a3a' : mult < 1 ? '#c03030' : '#9a9aa8';
+        label(txt, cx + 178, cy, 11, col, 'left', true);
+      }
     });
     return;
   }
@@ -1076,14 +1605,16 @@ function drawBattle(){
       if (cy > VH - 14) return;
       const sel = i === battle.swapCursor;
       const dead = m.hp <= 0;
-      label((sel ? '▶ ' : '  ') + m.nick + ' Lv.' + m.level + ' ' + m.hp + '/' + m.maxhp,
-            30, cy, 11, dead ? '#a05a5a' : sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
+      const nm = m.nick.length > 13 ? m.nick.slice(0, 12) + '…' : m.nick;
+      const tp = SPECIES[m.species].type;
+      label((sel ? '▶ ' : '  ') + nm + ' [' + tp + '] Lv.' + m.level + ' ' + m.hp + '/' + m.maxhp,
+            30, cy, 10, dead ? '#a05a5a' : sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
     });
   }
 }
 
 /* ============================================================
-   13. RENDER DISPATCH
+   18. RENDER DISPATCH
    ============================================================ */
 function render(){
   if (state === 'starter') drawStarter();
@@ -1092,7 +1623,7 @@ function render(){
 }
 
 /* ============================================================
-   14. UPDATE
+   19. UPDATE
    ============================================================ */
 function update(dt){
   if (state === 'starter'){
@@ -1102,25 +1633,48 @@ function update(dt){
       const pick = STARTERS[starterCursor];
       player.party.push(makeMon(pick, 5));
       state = 'overworld';
-      overworldMsg = 'You received ' + pick + '! Press X to view your party anytime.';
-      player.x = 6; player.y = 6;
+      overworldMsg = 'You received ' + pick +
+        '! Head SOUTH to Route 1. Walk into a RED CROSS door to enter a healing house.';
+      player.x = 6; player.y = 7;
     }
     return;
   }
 
   if (state === 'overworld'){
+    let here;
+    if (insideHouse) here = INTERIORS[insideHouse].name;
+    else             here = zoneAt(player.x, player.y).name;
+
+    if (here !== areaName){ areaName = here; bannerTimer = 2.4; }
+    if (bannerTimer > 0) bannerTimer -= dt;
+
     if (overworldMsg){
-      if (CONFIRM() || CANCEL()) overworldMsg = null;
+      if (CONFIRM() || CANCEL()){
+        overworldMsg = null;
+        if (pendingTrainer){
+          const t = pendingTrainer;
+          pendingTrainer = null;
+          t.index = 0;
+          const [sp, lv] = t.party[0];
+          beginBattle(makeMon(sp, lv), t);
+        }
+      }
       return;
     }
     if (pressed.has('x')){
       const lead = player.party[0];
       if (lead){
         overworldMsg = 'Party: ' + player.party
-          .map(m => m.nick + ' Lv.' + m.level + ' (' + m.hp + '/' + m.maxhp + ')')
+          .map(m => m.nick + ' [' + SPECIES[m.species].type + '] Lv.' + m.level +
+                    ' (' + m.hp + '/' + m.maxhp + ')')
           .join(' · ');
       }
       return;
+    }
+    if (CONFIRM() && !insideHouse){
+      const f = frontTile();
+      const t = trainerAt(f.x, f.y);
+      if (t){ talkToTrainer(t); return; }
     }
     updateOverworld(dt);
     return;
@@ -1144,9 +1698,9 @@ function update(dt){
     }
 
     if (battle.menu === 'main'){
-      if (UP())   battle.cursor = (battle.cursor + 2) % 4;
-      if (DOWN()) battle.cursor = (battle.cursor + 2) % 4;
-      if (LEFT()) battle.cursor = (battle.cursor + 3) % 4;
+      if (UP())    battle.cursor = (battle.cursor + 2) % 4;
+      if (DOWN())  battle.cursor = (battle.cursor + 2) % 4;
+      if (LEFT())  battle.cursor = (battle.cursor + 3) % 4;
       if (RIGHT()) battle.cursor = (battle.cursor + 1) % 4;
 
       if (CONFIRM()){
@@ -1156,7 +1710,7 @@ function update(dt){
         else if (opt === 2){
           const bench = player.party.filter(m => m.hp > 0 && m !== battle.player);
           if (bench.length === 0){
-            battle.queue = [{ msg: 'No other Digimon can battle!' }];
+            battle.queue = [{ msg: 'No other brainrot can battle!' }];
             processQueue();
           } else {
             battle.menu = 'swap';
@@ -1193,7 +1747,7 @@ function update(dt){
 }
 
 /* ============================================================
-   15. MAIN LOOP
+   20. MAIN LOOP
    ============================================================ */
 let lastT = performance.now();
 function loop(t){
