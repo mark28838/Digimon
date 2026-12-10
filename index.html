@@ -159,6 +159,13 @@ const SPECIES = {
     learn:[['Poison Ivy',1],['Body Blow',1],['Flower Cannon',9],['Horn Attack',13]],
     evo:{level:10,to:'Sahur Gigante'}, catchRate:45, yield:62
   },
+  'Ballerina Cappuccina': {
+    name:'Ballerina Cappuccina', emoji:'🩰', type:'Normal', attr:'Data',
+    base:{hp:48,atk:45,def:45,spa:60,spd:55,spe:60},
+    trait:'lupine_pace', traitName:'Pirouette',
+    learn:[['Quick Strike',1],['Body Blow',1],['Spiral Wing',10]],
+    evo:null, catchRate:50, yield:55
+  },
   'Brr Brr Patapim': {
     name:'Brr Brr Patapim', emoji:'🌳', type:'Grass', attr:'Data',
     base:{hp:50,atk:50,def:48,spa:55,spd:52,spe:35},
@@ -260,12 +267,6 @@ const SPECIES = {
 };
 
 /* ============================================================
-   3b. SPRITE SYSTEM  ── drop your PNGs in a "sprites" folder
-   ------------------------------------------------------------
-   Edit SPRITE_PATHS below if you want different filenames
-   or directories. Missing files silently fall back to emoji.
-   ============================================================ */
-/* ============================================================
    3b. SPRITESHEET SYSTEM
    ============================================================ */
 const spritesheet = new Image();
@@ -288,46 +289,27 @@ const SPRITE_COORDS = {
   'Boneca Ambalabu':           [153, 170, 51, 85]
 };
 
-/* Draw a sprite from the spritesheet. Returns true if drawn. */
+/* Draw a sprite from the spritesheet with aspect ratio preserved. Returns true if drawn. */
 function drawMonSprite(species, x, y, w, h, flip){
   const coords = SPRITE_COORDS[species];
   if (!coords || !spritesheet.complete || spritesheet.naturalWidth === 0) return false;
   
   const [sx, sy, sw, sh] = coords;
   
+  // Calculate scaling to fit inside w x h while preserving aspect ratio
+  const scale = Math.min(w / sw, h / sh);
+  const dw = sw * scale;
+  const dh = sh * scale;
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) / 2;
+  
   ctx.save();
   if (flip){
     ctx.translate(x + w / 2, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(spritesheet, sx, sy, sw, sh, -w / 2, 0, w, h);
+    ctx.drawImage(spritesheet, sx, sy, sw, sh, -dw / 2, dy, dw, dh);
   } else {
-    ctx.drawImage(spritesheet, sx, sy, sw, sh, x, y, w, h);
-  }
-  ctx.restore();
-  return true;
-}
-
-/* Convenience: try sprite, otherwise draw emoji in the same box center. */
-function drawMonSpriteOrEmoji(species, x, y, w, h, emojiSize){
-  if (drawMonSprite(species, x, y, w, h, false)) return;
-  const sp = SPECIES[species];
-  if (!sp) return;
-  ctx.font = (emojiSize || Math.floor(Math.min(w, h) * 0.85)) + 'px serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(sp.emoji, x + w / 2, y + h / 2);
-}
-
-/* Draw a sprite into the rectangle x,y,w,h. Returns true if drawn. */
-function drawMonSprite(species, x, y, w, h, flip){
-  const img = sprites[species];
-  if (!img || !img.complete || img.naturalWidth === 0) return false;
-  ctx.save();
-  if (flip){
-    ctx.translate(x + w / 2, y);
-    ctx.scale(-1, 1);
-    ctx.drawImage(img, -w / 2, 0, w, h);
-  } else {
-    ctx.drawImage(img, x, y, w, h);
+    ctx.drawImage(spritesheet, sx, sy, sw, sh, dx, dy, dw, dh);
   }
   ctx.restore();
   return true;
@@ -557,14 +539,14 @@ function isWalkable(x, y){
 const ZONES = [
   { name:'Whispering Forest', test:(x,y)=> x >= 30 && y <= 11,
     pool:['Cappuccino Assassino','Bobritto Bandito','La Vaca Saturno Saturnita',
-          'Chimpanzini Bananini','Frigo Camelo'], minLv:6, maxLv:9 },
+          'Chimpanzini Bananini','Frigo Camelo','Ballerina Cappuccina'], minLv:6, maxLv:9 },
   { name:'Mirror Lake Meadow', test:(x,y)=> x >= 30,
     pool:['Frigo Camelo','Chimpanzini Bananini','Cappuccino Assassino',
-          'Bobritto Bandito','La Vaca Saturno Saturnita','Brr Brr Patapim'], minLv:4, maxLv:6 },
+          'Bobritto Bandito','La Vaca Saturno Saturnita','Brr Brr Patapim','Ballerina Cappuccina'], minLv:4, maxLv:6 },
   { name:'Analog Town', test:(x,y)=> y <= 14, pool:[], minLv:1, maxLv:1 },
   { name:'Route 1', test:()=> true,
     pool:['Boneca Ambalabu','Trippi Troppi','Lirili Larila',
-          'Brr Brr Patapim','Bombombini Gusini','Trulimero Trulicina'], minLv:3, maxLv:5 }
+          'Brr Brr Patapim','Bombombini Gusini','Trulimero Trulicina','Ballerina Cappuccina'], minLv:3, maxLv:5 }
 ];
 function zoneAt(x, y){ return ZONES.find(z => z.test(x, y)) || ZONES[ZONES.length - 1]; }
 
@@ -1216,7 +1198,6 @@ function drawStarter(){
     ctx.lineWidth = sel ? 3 : 2;
     roundRect(x, y, cw, ch, 10); ctx.stroke();
 
-    /* sprite OR emoji in a 60x60 box centered on the old emoji spot */
     drawMonSpriteOrEmoji(name, x + cw / 2 - 30, y + 16, 60, 60, 46);
 
     label(s.name, x + cw / 2, y + 78, 10, '#ffffff', 'center', true);
@@ -1478,10 +1459,8 @@ function drawPartyScreen(){
     const top = startY + i * rowH;
     const sp = SPECIES[m.species];
 
-    /* sprite OR emoji in a 24x24 box */
     drawMonSpriteOrEmoji(m.species, x0, top + 9, 24, 24, 20);
 
-    /* name */
     label(m.nick, x0 + 28, top + 3, 11, '#ffffff', 'left', true);
     ctx.font = '11px monospace';
     const nameW = ctx.measureText(m.nick).width;
@@ -1545,11 +1524,9 @@ function drawOverworld(){
   }
   drawPlayer(player.x * TILE - camX, player.y * TILE - camY);
 
-  /* HUD */
   panel(8, 8, 128, 68, 'rgba(14,26,42,0.88)', '#3a6a9a');
   const lead = player.party[0];
   if (lead){
-    /* mini sprite icon */
     drawMonSpriteOrEmoji(lead.species, 12, 12, 20, 20, 15);
 
     const short = lead.nick.length > 12 ? lead.nick.slice(0, 11) + '…' : lead.nick;
@@ -1607,7 +1584,6 @@ function drawBattle(){
   ctx.beginPath(); ctx.ellipse(340, 148, 78, 20, 0, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.ellipse(136, 226, 92, 24, 0, 0, 7); ctx.fill();
 
-  /* Enemy sprite — 100x100 box, bottom at 148, centered at x=340 */
   if (battle.enemy){
     const hurt = battle.enemyHurt > 0 ? (Math.random() - 0.5) * 6 : 0;
     const drew = drawMonSprite(battle.enemy.species, 340 + hurt - 50, 148 - 100, 100, 100, false);
@@ -1617,7 +1593,6 @@ function drawBattle(){
       ctx.fillText(s.emoji, 340 + hurt, 128);
     }
   }
-  /* Player sprite — 110x110 box, bottom at 232, centered at x=136 */
   if (battle.player){
     const hurt = battle.playerHurt > 0 ? (Math.random() - 0.5) * 6 : 0;
     const drew = drawMonSprite(battle.player.species, 136 + hurt - 55, 232 - 110, 110, 110, false);
@@ -1633,7 +1608,6 @@ function drawBattle(){
     ctx.fillRect(0, 0, VW, VH);
   }
 
-  /* Enemy info */
   if (battle.enemy){
     const e = battle.enemy;
     panel(14, 14, 214, 56);
@@ -1649,7 +1623,6 @@ function drawBattle(){
     }
   }
 
-  /* Player info */
   if (battle.player){
     const p = battle.player;
     panel(250, 160, 218, 66);
