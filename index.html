@@ -274,19 +274,25 @@ spritesheet.src = 'sprites/spritesheet.png';
 
 // Pixel coordinates [x, y, width, height] based on the 256x256 image grid
 const SPRITE_COORDS = {
-  'Tung Tung Tung Sahur':      [0, 0, 51, 85],
-  'Tralalero Tralala':         [51, 0, 51, 85],
-  'Bombardiro Crocodilo':      [102, 0, 51, 85],
-  'Ballerina Cappuccina':      [153, 0, 51, 85],
-  'Bombombini Gusini':         [0, 85, 51, 85],
-  'Frigo Camelo':              [51, 85, 51, 85],
-  'Lirili Larila':             [102, 85, 51, 85],
-  'Cappuccino Assassino':      [153, 85, 51, 85],
-  'Trulimero Trulicina':       [204, 85, 51, 85],
-  'Brr Brr Patapim':           [0, 170, 51, 85],
-  'Bobritto Bandito':          [51, 170, 51, 85],
-  'Chimpanzini Bananini':      [102, 170, 51, 85],
-  'Boneca Ambalabu':           [153, 170, 51, 85]
+ const SPRITE_COORDS = {
+  // Row 1
+  'Tung Tung Tung Sahur': [10, 8, 26, 74],
+  'Tralalero Tralala':    [56, 35, 42, 42],
+  'Bombardiro Crocodilo': [107, 18, 45, 55],
+  'Ballerina Cappuccina': [162, 12, 38, 74],
+  
+  // Row 2
+  'Bombombini Gusini':    [10, 95, 36, 74],
+  'Frigo Camelo':         [58, 95, 36, 70],
+  'Lirili Larila':        [110, 95, 36, 74],
+  'Cappuccino Assassino': [162, 105, 36, 60],
+  'Trulimero Trulicina':  [207, 90, 42, 72],
+  
+  // Row 3
+  'Brr Brr Patapim':      [5, 178, 40, 76],
+  'Bobritto Bandito':     [58, 185, 36, 66],
+  'Chimpanzini Bananini': [108, 172, 38, 80],
+  'Boneca Ambalabu':      [161, 178, 38, 76]
 };
 
 /* Draw a sprite from the spritesheet with aspect ratio preserved. Returns true if drawn. */
