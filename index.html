@@ -29,7 +29,7 @@
 <body>
 <div id="wrap">
   <canvas id="game" width="480" height="320"></canvas>
-  <div id="hint">Hold Arrows / WASD to move &nbsp;·&nbsp; Z / Enter = talk &amp; confirm &nbsp;·&nbsp; X = back &nbsp;·&nbsp; Click trainers to battle</div>
+  <div id="hint">Hold Arrows / WASD = move &nbsp;·&nbsp; Z / Enter = talk &amp; confirm &nbsp;·&nbsp; X = party screen &nbsp;·&nbsp; Click trainers to battle</div>
 </div>
 <script>
 "use strict";
@@ -260,9 +260,9 @@ const SPECIES = {
 };
 
 /* ============================================================
-   4. MON CREATION
+   4. MON CREATION  (tuned XP curve so Lv.10 is reachable)
    ============================================================ */
-function expToNext(level){ return Math.floor(level * level * 3.2) + 20; }
+function expToNext(level){ return Math.floor(level * level * 2.4) + 15; }
 
 function recalcStats(m){
   const b = SPECIES[m.species].base;
@@ -313,8 +313,9 @@ let areaName = '';
 let bannerTimer = 0;
 const camera = { x: 0, y: 0 };
 
-let insideHouse = null;      // null or 'care' / 'lodge'
-let returnPos = null;        // world position to return to after exiting
+let insideHouse = null;
+let returnPos = null;
+let partyOpen = false;
 
 /* ============================================================
    6. WORLD MAP
@@ -784,7 +785,7 @@ function endOfTurn(){
   if (e.hp <= 0){
     steps.push({ msg: `Foe ${e.nick} fainted!` });
     steps.push({ fn: () => {
-      const gain = Math.floor(SPECIES[e.species].yield * e.level / 6) + 5;
+      const gain = Math.floor(SPECIES[e.species].yield * e.level / 5) + 8;
       const expSteps = gainExp(battle.player, gain);
 
       if (battle.trainer){
@@ -1035,7 +1036,7 @@ function updateOverworld(dt){
 }
 
 canvas.addEventListener('click', ev => {
-  if (state !== 'overworld' || overworldMsg || insideHouse) return;
+  if (state !== 'overworld' || overworldMsg || insideHouse || partyOpen) return;
   const r = canvas.getBoundingClientRect();
   const mx = (ev.clientX - r.left) * (VW / r.width);
   const my = (ev.clientY - r.top) * (VH / r.height);
@@ -1081,9 +1082,15 @@ function typeBadge(type, x, y, size){
 }
 function hpBar(x, y, w, h, cur, max){
   ctx.fillStyle = '#2a2a3a'; roundRect(x, y, w, h, h / 2); ctx.fill();
-  const frac = Math.max(0, cur / max);
+  const frac = Math.max(0, Math.min(1, cur / max));
   const col = frac > 0.5 ? '#4cc85a' : frac > 0.2 ? '#e8c53a' : '#e8563a';
   ctx.fillStyle = col;
+  roundRect(x + 1, y + 1, Math.max(0, (w - 2) * frac), h - 2, (h - 2) / 2); ctx.fill();
+}
+function xpBar(x, y, w, h, cur, max){
+  ctx.fillStyle = '#0a1420'; roundRect(x, y, w, h, h / 2); ctx.fill();
+  const frac = Math.max(0, Math.min(1, cur / max));
+  ctx.fillStyle = '#5ac0e8';
   roundRect(x + 1, y + 1, Math.max(0, (w - 2) * frac), h - 2, (h - 2) / 2); ctx.fill();
 }
 function wrapText(text, x, y, maxW, lineH, size, color){
@@ -1276,10 +1283,8 @@ function drawWorldTile(ch, px, py, tx, ty){
 function drawInteriorTile(ch, px, py, tx, ty){
   switch (ch){
     case '#': {
-      // wood-paneled wall
       ctx.fillStyle = '#3a2230'; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = '#4c3040'; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-      // panel lines
       ctx.fillStyle = '#3a2230';
       ctx.fillRect(px, py + 11, TILE, 2);
       ctx.fillRect(px + 11, py, 2, 11);
@@ -1288,12 +1293,10 @@ function drawInteriorTile(ch, px, py, tx, ty){
       break;
     }
     case 'U': {
-      // rug
       ctx.fillStyle = '#c8a878'; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = '#a84050'; ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
       ctx.strokeStyle = '#e0a030'; ctx.lineWidth = 2;
       ctx.strokeRect(px + 3, py + 3, TILE - 6, TILE - 6);
-      // diamond pattern
       ctx.fillStyle = '#e0a030';
       ctx.beginPath();
       ctx.moveTo(px + TILE/2, py + 7);
@@ -1304,39 +1307,30 @@ function drawInteriorTile(ch, px, py, tx, ty){
       break;
     }
     case 'C': {
-      // floor beneath
       ctx.fillStyle = ((tx + ty) % 2 === 0) ? '#d4b888' : '#c8a878';
       ctx.fillRect(px, py, TILE, TILE);
-      // pulsing glow
       const pulse = Math.sin(performance.now() / 320) * 0.3 + 0.7;
       ctx.fillStyle = `rgba(255, 120, 120, ${pulse * 0.35})`;
       ctx.beginPath();
       ctx.arc(px + TILE/2, py + TILE/2, TILE/2, 0, 7);
       ctx.fill();
-      // base pad
       ctx.fillStyle = '#4a6a9a';
       roundRect(px + 3, py + 5, TILE - 6, TILE - 10, 3); ctx.fill();
-      // screen
       ctx.fillStyle = '#7ac0e8';
       ctx.fillRect(px + 6, py + 8, TILE - 12, 4);
-      // red cross
       ctx.fillStyle = '#e04040';
       ctx.fillRect(px + 10, py + 14, 4, 5);
       ctx.fillRect(px + 8,  py + 15, 8, 3);
       break;
     }
     case 'E': {
-      // floor
       ctx.fillStyle = '#c8a878'; ctx.fillRect(px, py, TILE, TILE);
-      // door
       ctx.fillStyle = '#6a3a1a';
       roundRect(px + 3, py + 1, TILE - 6, TILE - 1, 3); ctx.fill();
       ctx.fillStyle = '#8a5a2a';
       ctx.fillRect(px + 5, py + 3, TILE - 10, 6);
-      // window
       ctx.fillStyle = '#a8e0ff';
       ctx.fillRect(px + 8, py + 12, 8, 6);
-      // handle
       ctx.fillStyle = '#ffd257';
       ctx.beginPath();
       ctx.arc(px + TILE - 7, py + TILE - 8, 1.8, 0, 7);
@@ -1344,10 +1338,8 @@ function drawInteriorTile(ch, px, py, tx, ty){
       break;
     }
     default: {
-      // checkered wood floor
       ctx.fillStyle = ((tx + ty) % 2 === 0) ? '#d4b888' : '#c8a878';
       ctx.fillRect(px, py, TILE, TILE);
-      // wood grain
       ctx.fillStyle = 'rgba(120, 80, 40, 0.18)';
       ctx.fillRect(px + 3, py + 7, TILE - 6, 1);
       ctx.fillRect(px + 3, py + 16, TILE - 6, 1);
@@ -1408,7 +1400,72 @@ function drawTrainer(t, px, py){
 }
 
 /* ============================================================
-   16. OVERWORLD RENDER
+   16. PARTY SCREEN
+   ============================================================ */
+function drawPartyScreen(){
+  ctx.fillStyle = 'rgba(0,0,0,0.78)';
+  ctx.fillRect(0, 0, VW, VH);
+
+  panel(15, 10, 450, 300, '#12182a', '#4a6a9a');
+  label('PARTY', 240, 16, 14, '#ffd257', 'center', true);
+  label('Press Z or X to close', 240, 298, 9, '#7a8a9a', 'center');
+
+  const rowH = 42;
+  const startY = 38;
+  const x0 = 30;
+  const xRight = 450;
+
+  player.party.forEach((m, i) => {
+    const top = startY + i * rowH;
+    const sp = SPECIES[m.species];
+
+    /* emoji */
+    ctx.font = '22px serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sp.emoji, x0, top + 21);
+
+    /* name */
+    label(m.nick, x0 + 28, top + 3, 11, '#ffffff', 'left', true);
+    ctx.font = '11px monospace';
+    const nameW = ctx.measureText(m.nick).width;
+
+    /* evolution hint inline */
+    if (sp.evo){
+      label('→ ' + sp.evo.to + ' @ Lv.' + sp.evo.level, x0 + 28 + nameW + 10, top + 4, 9, '#a080c0');
+    } else if (m.hp <= 0){
+      label('(fainted)', x0 + 28 + nameW + 10, top + 4, 9, '#c05a5a');
+    }
+
+    /* level */
+    label('Lv.' + m.level, xRight, top + 3, 11, '#ffd257', 'right', true);
+
+    /* type badge */
+    const typeW = typeBadge(sp.type, x0 + 28, top + 20, 8);
+
+    /* HP bar */
+    const hpX = x0 + 28 + typeW + 10;
+    label('HP', hpX, top + 22, 8, '#c8d4e4');
+    hpBar(hpX + 16, top + 23, 66, 6, m.hp, m.maxhp);
+    label(m.hp + '/' + m.maxhp, hpX + 86, top + 21, 8, '#c8d4e4');
+
+    /* XP bar */
+    const need = expToNext(m.level);
+    const xpX = xRight - 112;
+    label('XP', xpX, top + 22, 8, '#8ab4d8');
+    xpBar(xpX + 16, top + 23, 66, 6, m.exp, need);
+    label(m.exp + '/' + need, xRight, top + 21, 8, '#8ab4d8', 'right');
+
+    /* divider */
+    if (i < player.party.length - 1){
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(x0, top + rowH - 3, xRight - x0, 1);
+    }
+  });
+}
+
+/* ============================================================
+   17. OVERWORLD RENDER
    ============================================================ */
 function drawOverworld(){
   const mw = insideHouse ? INTERIORS[insideHouse].w : MAP_W;
@@ -1438,16 +1495,20 @@ function drawOverworld(){
   }
   drawPlayer(player.x * TILE - camX, player.y * TILE - camY);
 
-  /* HUD */
-  panel(8, 8, 128, 46, 'rgba(14,26,42,0.85)', '#3a6a9a');
+  /* ---------- HUD ---------- */
+  panel(8, 8, 128, 68, 'rgba(14,26,42,0.88)', '#3a6a9a');
   const lead = player.party[0];
   if (lead){
     const short = lead.nick.length > 14 ? lead.nick.slice(0, 13) + '…' : lead.nick;
-    label(short, 16, 14, 10, '#ffffff', 'left', true);
-    label('Lv.' + lead.level, 128, 14, 10, '#9ab8d8', 'right');
-    hpBar(16, 30, 112, 7, lead.hp, lead.maxhp);
-    label(lead.hp + '/' + lead.maxhp, 16, 40, 9, '#b8cce4');
-    label(SPECIES[lead.species].type, 128, 40, 9, TYPE_COLORS[SPECIES[lead.species].type] || '#b8cce4', 'right', true);
+    label(short, 16, 12, 10, '#ffffff', 'left', true);
+    label('Lv.' + lead.level, 128, 12, 10, '#9ab8d8', 'right');
+    hpBar(16, 26, 112, 6, lead.hp, lead.maxhp);
+    label(lead.hp + '/' + lead.maxhp, 16, 34, 9, '#b8cce4');
+    label(SPECIES[lead.species].type, 128, 34, 9, TYPE_COLORS[SPECIES[lead.species].type] || '#b8cce4', 'right', true);
+    /* XP bar */
+    const need = expToNext(lead.level);
+    xpBar(16, 48, 112, 5, lead.exp, need);
+    label('XP ' + lead.exp + '/' + need, 16, 55, 8, '#8ab4d8');
   }
 
   /* area banner */
@@ -1458,7 +1519,7 @@ function drawOverworld(){
     ctx.globalAlpha = 1;
   }
 
-  /* HEAL label above world doors */
+  /* HEAL labels over world doors */
   if (!insideHouse){
     for (const door of [{x:6,y:5}, {x:14,y:5}]){
       const dpx = door.x * TILE - camX, dpy = door.y * TILE - camY;
@@ -1480,10 +1541,12 @@ function drawOverworld(){
     if (Math.floor(performance.now() / 400) % 2 === 0)
       label('▼', VW - 40, VH - 32, 12, '#2a2a3a');
   }
+
+  if (partyOpen) drawPartyScreen();
 }
 
 /* ============================================================
-   17. BATTLE RENDER
+   18. BATTLE RENDER
    ============================================================ */
 function drawBattle(){
   const g = ctx.createLinearGradient(0, 0, 0, VH);
@@ -1512,6 +1575,7 @@ function drawBattle(){
     ctx.fillRect(0, 0, VW, VH);
   }
 
+  /* enemy info */
   if (battle.enemy){
     const e = battle.enemy;
     panel(14, 14, 214, 56);
@@ -1527,20 +1591,26 @@ function drawBattle(){
     }
   }
 
+  /* player info (with XP bar) */
   if (battle.player){
     const p = battle.player;
-    panel(252, 168, 214, 62);
+    panel(250, 160, 218, 66);
     const short = p.nick.length > 12 ? p.nick.slice(0, 11) + '…' : p.nick;
-    label(short, 264, 176, 11, '#2a2a3a', 'left', true);
-    typeBadge(SPECIES[p.species].type, 360, 174, 8);
-    label('Lv.' + p.level, 454, 176, 11, '#2a2a3a', 'right');
-    hpBar(264, 196, 190, 8, p.hp, p.maxhp);
-    label(p.hp + '/' + p.maxhp, 264, 208, 10, '#2a2a3a');
+    label(short, 262, 166, 11, '#2a2a3a', 'left', true);
+    typeBadge(SPECIES[p.species].type, 358, 164, 8);
+    label('Lv.' + p.level, 454, 166, 11, '#2a2a3a', 'right');
+    hpBar(262, 182, 190, 7, p.hp, p.maxhp);
+    label(p.hp + '/' + p.maxhp, 262, 190, 9, '#2a2a3a');
     if (p.status){
       ctx.fillStyle = STATUS_COLOR[p.status];
-      roundRect(392, 206, 34, 12, 4); ctx.fill();
-      label(STATUS_LABEL[p.status], 396, 207, 9, '#fff', 'left', true);
+      roundRect(390, 189, 34, 12, 4); ctx.fill();
+      label(STATUS_LABEL[p.status], 394, 190, 9, '#fff', 'left', true);
     }
+    /* XP bar */
+    const need = expToNext(p.level);
+    label('XP', 262, 204, 8, '#5a6a7a');
+    xpBar(278, 206, 170, 4, p.exp, need);
+    label(p.exp + '/' + need, 454, 203, 8, '#5a6a7a', 'right');
   }
 
   panel(8, VH - 82, VW - 16, 74);
@@ -1592,7 +1662,7 @@ function drawBattle(){
       if (eType){
         const mult = typeMult(m.type, eType);
         const txt = mult === 2 ? '×2' : mult === 0.5 ? '×½' : '×1';
-        const col = mult > 1 ? '#2e8a3a' : mult < 1 ? '#c03030' : '#9a9aa8';
+        const col = mult > 2.5 ? '#1a8a2a' : mult > 1 ? '#2e8a3a' : mult < 0.75 ? '#c03030' : '#9a9aa8';
         label(txt, cx + 178, cy, 11, col, 'left', true);
       }
     });
@@ -1614,7 +1684,7 @@ function drawBattle(){
 }
 
 /* ============================================================
-   18. RENDER DISPATCH
+   19. RENDER DISPATCH
    ============================================================ */
 function render(){
   if (state === 'starter') drawStarter();
@@ -1623,7 +1693,7 @@ function render(){
 }
 
 /* ============================================================
-   19. UPDATE
+   20. UPDATE
    ============================================================ */
 function update(dt){
   if (state === 'starter'){
@@ -1634,7 +1704,7 @@ function update(dt){
       player.party.push(makeMon(pick, 5));
       state = 'overworld';
       overworldMsg = 'You received ' + pick +
-        '! Head SOUTH to Route 1. Walk into a RED CROSS door to enter a healing house.';
+        '! Walk into a RED CROSS door to heal. Press X anytime to check XP and see when your Digimon evolves.';
       player.x = 6; player.y = 7;
     }
     return;
@@ -1647,6 +1717,12 @@ function update(dt){
 
     if (here !== areaName){ areaName = here; bannerTimer = 2.4; }
     if (bannerTimer > 0) bannerTimer -= dt;
+
+    /* party screen toggle */
+    if (partyOpen){
+      if (CANCEL() || CONFIRM() || pressed.has('x')) partyOpen = false;
+      return;
+    }
 
     if (overworldMsg){
       if (CONFIRM() || CANCEL()){
@@ -1662,13 +1738,7 @@ function update(dt){
       return;
     }
     if (pressed.has('x')){
-      const lead = player.party[0];
-      if (lead){
-        overworldMsg = 'Party: ' + player.party
-          .map(m => m.nick + ' [' + SPECIES[m.species].type + '] Lv.' + m.level +
-                    ' (' + m.hp + '/' + m.maxhp + ')')
-          .join(' · ');
-      }
+      partyOpen = true;
       return;
     }
     if (CONFIRM() && !insideHouse){
@@ -1747,7 +1817,7 @@ function update(dt){
 }
 
 /* ============================================================
-   20. MAIN LOOP
+   21. MAIN LOOP
    ============================================================ */
 let lastT = performance.now();
 function loop(t){
