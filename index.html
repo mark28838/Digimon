@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Digimon Crimson</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0f14;display:flex;align-items:center;justify-content:center;
+            font-family:monospace;overflow:hidden}
+  #wrap{position:relative}
+  canvas{display:block;image-rendering:pixelated;border-radius:6px;
+         box-shadow:0 0 0 3px #223, 0 12px 40px #000a;
+         width:min(96vw, 900px); height:auto;}
+  #hint{position:absolute;bottom:-24px;left:0;right:0;text-align:center;color:#556;font-size:12px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="480" height="320"></canvas>
+  <div id="hint">Arrows / WASD = move &nbsp;·&nbsp; Z / Enter = confirm &nbsp;·&nbsp; X = back</div>
+</div>
+<script>
+"use strict";
+
+/* ============================================================
+   0. CANVAS / INPUT
+   ============================================================ */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const VW = 480, VH = 320;
+ctx.imageSmoothingEnabled = false;
+
+const keys = {};
+const pressed = new Set();
+addEventListener('keydown', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (!keys[k]) pressed.add(k);
+  keys[k] = true;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+});
+addEventListener('keyup', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  keys[k] = false;
+});
+const CONFIRM = () => pressed.has('z') || pressed.has('Enter') || pressed.has(' ');
+const CANCEL  = () => pressed.has('x') || pressed.has('Escape');
+const UP      = () => pressed.has('ArrowUp') || pressed.has('w');
+const DOWN    = () => pressed.has('ArrowDown') || pressed.has('s');
+const LEFT    = () => pressed.has('ArrowLeft') || pressed.has('a');
+const RIGHT   => null; // placeholder removed below
+
+/* ============================================================
+   1. TYPES & TYPE CHART
+   ============================================================ */
+const CHART = {
+  Normal:  {},
+  Fire:    {Grass:2, Ice:2, Bug:2, Steel:2, Fire:.5, Water:.5, Dragon:.5},
+  Water:   {Fire:2, Bug:2, Steel:2, Water:.5, Grass:.5, Dragon:.5},
+  Ice:     {Grass:2, Flying:2, Dragon:2, Fire:.5, Water:.5, Ice:.5, Steel:.5},
+  Grass:   {Water:2, Fire:.5, Grass:.5, Poison:.5, Flying:.5, Bug:.5, Steel:.5, Dragon:.5},
+  Flying:  {Grass:2, Fighting:2, Bug:2, Steel:.5},
+  Bug:     {Grass:2, Dark:2, Fire:.5, Fighting:.5, Poison:.5, Flying:.5, Holy:.5, Steel:.5},
+  Poison:  {Grass:2, Holy:2, Poison:.5, Steel:.5},
+  Fighting:{Normal:2, Ice:2, Steel:2, Dark:2, Poison:.5, Flying:.5, Bug:.5, Holy:.5},
+  Dark:    {Holy:2, Fighting:.5, Dark:.5},
+  Holy:    {Dark:2, Dragon:2, Fire:.5, Water:.5, Grass:.5, Holy:.5, Steel:.5},
+  Steel:   {Ice:2, Fire:.5, Water:.5, Steel:.5},
+  Dragon:  {Dragon:2, Steel:.5, Holy:.5}
+};
+function typeMult(atkType, defType){
+  const row = CHART[atkType] || {};
+  return row[defType] !== undefined ? row[defType] : 1;
+}
+
+/* ============================================================
+   2. MOVES
+   ============================================================ */
+const MOVES = {
+  'Claw Attack':            {type:'Normal',  power:40, acc:100, cat:'phys'},
+  'Body Blow':              {type:'Normal',  power:45, acc:100, cat:'phys'},
+  'Quick Strike':           {type:'Normal',  power:30, acc:100, cat:'phys', priority:1},
+  'Pepper Breath':          {type:'Fire',    power:45, acc:100, cat:'phys', effect:{status:'burn',   chance:15}},
+  'Baby Flame':             {type:'Fire',    power:40, acc:100, cat:'spec'},
+  'Nova Blast':             {type:'Fire',    power:85, acc:90,  cat:'spec', effect:{status:'burn',   chance:10}},
+  'Blue Blaster':           {type:'Ice',     power:55, acc:95,  cat:'spec', effect:{status:'freeze', chance:10}},
+  'Ice Claw':               {type:'Ice',     power:65, acc:95,  cat:'phys'},
+  'Boom Bubble':            {type:'Flying',  power:40, acc:100, cat:'spec'},
+  'Spiral Wing':            {type:'Flying',  power:60, acc:100, cat:'phys'},
+  'Electro Shocker':        {type:'Bug',     power:45, acc:100, cat:'spec', effect:{status:'para',   chance:15}},
+  'Horn Buster':            {type:'Bug',     power:65, acc:95,  cat:'phys'},
+  'Poison Ivy':             {type:'Grass',   power:45, acc:100, cat:'spec', effect:{status:'poison', chance:20}},
+  'Flower Cannon':          {type:'Grass',   power:75, acc:95,  cat:'spec'},
+  'Marching Fishes':        {type:'Water',   power:40, acc:100, cat:'phys'},
+  'Tidal Wave':             {type:'Water',   power:75, acc:90,  cat:'spec'},
+  'Waste Sludge':           {type:'Poison',  power:50, acc:100, cat:'phys', effect:{status:'poison', chance:30}},
+  'Filth Kick':             {type:'Poison',  power:65, acc:95,  cat:'phys'},
+  'Beast Knuckle':          {type:'Fighting',power:55, acc:100, cat:'phys'},
+  'Fist of the Beast King': {type:'Fighting',power:85, acc:90,  cat:'phys'},
+  'Touch of Darkness':      {type:'Dark',    power:50, acc:95,  cat:'spec', effect:{status:'curse',  chance:20}},
+  'Death Claw':             {type:'Dark',    power:70, acc:90,  cat:'phys'},
+  'Hand of Fate':           {type:'Holy',    power:60, acc:100, cat:'spec'},
+  "Heaven's Knuckle":       {type:'Holy',    power:75, acc:90,  cat:'phys'},
+  'Horn Attack':            {type:'Fighting',power:65, acc:95,  cat:'phys'},
+  'Metal Cannon':           {type:'Steel',   power:60, acc:95,  cat:'spec'}
+};
+
+/* ============================================================
+   3. SPECIES  (with made-up Traits)
+   ============================================================ */
+const SPECIES = {
+  Agumon: {
+    name:'Agumon', emoji:'🦖', type:'Fire', attr:'Vaccine',
+    base:{hp:44,atk:52,def:40,spa:50,spd:40,spe:45},
+    trait:'courage_ember', traitName:'Courage Ember',
+    learn:[['Pepper Breath',1],['Claw Attack',1],['Baby Flame',6],['Horn Attack',12]],
+    evo:{level:10,to:'Greymon'}, catchRate:45, yield:62
+  },
+  Greymon: {
+    name:'Greymon', emoji:'🦕', type:'Fire', attr:'Vaccine',
+    base:{hp:72,atk:78,def:64,spa:66,spd:56,spe:56},
+    trait:'horned_guard', traitName:'Horned Guard',
+    learn:[['Pepper Breath',1],['Horn Attack',1],['Nova Blast',1],['Metal Cannon',14]],
+    evo:null, catchRate:20, yield:150
+  },
+  Gabumon: {
+    name:'Gabumon', emoji:'🐺', type:'Ice', attr:'Data',
+    base:{hp:45,atk:46,def:45,spa:55,spd:50,spe:50},
+    trait:'pelt_insulation', traitName:'Pelt Insulation',
+    learn:[['Blue Blaster',1],['Claw Attack',1],['Ice Claw',8],['Quick Strike',12]],
+    evo:{level:10,to:'Garurumon'}, catchRate:45, yield:62
+  },
+  Garurumon: {
+    name:'Garurumon', emoji:'🐕', type:'Ice', attr:'Data',
+    base:{hp:68,atk:70,def:56,spa:72,spd:56,spe:74},
+    trait:'lupine_pace', traitName:'Lupine Pace',
+    learn:[['Blue Blaster',1],['Ice Claw',1],['Spiral Wing',1],['Tidal Wave',16]],
+    evo:null, catchRate:20, yield:150
+  },
+  Patamon: {
+    name:'Patamon', emoji:'🐹', type:'Flying', attr:'Vaccine',
+    base:{hp:42,atk:40,def:38,spa:52,spd:48,spe:50},
+    trait:'hope_bubble', traitName:'Hope Bubble',
+    learn:[['Boom Bubble',1],['Quick Strike',1],['Spiral Wing',9],['Hand of Fate',13]],
+    evo:{level:10,to:'Angemon'}, catchRate:45, yield:62
+  },
+  Angemon: {
+    name:'Angemon', emoji:'👼', type:'Holy', attr:'Vaccine',
+    base:{hp:66,atk:58,def:55,spa:80,spd:72,spe:62},
+    trait:'holy_ward', traitName:'Holy Ward',
+    learn:[['Hand of Fate',1],["Heaven's Knuckle",1],['Spiral Wing',1],['Nova Blast',18]],
+    evo:null, catchRate:20, yield:150
+  },
+  Tentomon: {
+    name:'Tentomon', emoji:'🐞', type:'Bug', attr:'Data',
+    base:{hp:46,atk:48,def:54,spa:48,spd:46,spe:38},
+    trait:'static_shell', traitName:'Static Shell',
+    learn:[['Electro Shocker',1],['Body Blow',1],['Horn Buster',9]],
+    evo:null, catchRate:60, yield:48
+  },
+  Palmon: {
+    name:'Palmon', emoji:'🌺', type:'Grass', attr:'Data',
+    base:{hp:50,atk:50,def:48,spa:55,spd:52,spe:35},
+    trait:'photosynth', traitName:'Photosynth',
+    learn:[['Poison Ivy',1],['Body Blow',1],['Flower Cannon',10]],
+    evo:null, catchRate:60, yield:50
+  },
+  Gomamon: {
+    name:'Gomamon', emoji:'🦭', type:'Water', attr:'Vaccine',
+    base:{hp:48,atk:46,def:46,spa:50,spd:48,spe:52},
+    trait:'tidal_trick', traitName:'Tidal Trick',
+    learn:[['Marching Fishes',1],['Body Blow',1],['Tidal Wave',10]],
+    evo:null, catchRate:60, yield:50
+  },
+  Biyomon: {
+    name:'Biyomon', emoji:'🐤', type:'Flying', attr:'Vaccine',
+    base:{hp:44,atk:44,def:40,spa:50,spd:44,spe:58},
+    trait:'spiral_wing', traitName:'Spiral Wing',
+    learn:[['Boom Bubble',1],['Quick Strike',1],['Spiral Wing',8]],
+    evo:null, catchRate:60, yield:48
+  },
+  Gazimon: {
+    name:'Gazimon', emoji:'🐈‍⬛', type:'Dark', attr:'Virus',
+    base:{hp:44,atk:54,def:40,spa:46,spd:38,spe:56},
+    trait:'touch_of_darkness', traitName:'Touch of Darkness',
+    learn:[['Claw Attack',1],['Touch of Darkness',5],['Death Claw',12]],
+    evo:null, catchRate:55, yield:55
+  },
+  Numemon: {
+    name:'Numemon', emoji:'🐌', type:'Poison', attr:'Virus',
+    base:{hp:58,atk:38,def:52,spa:42,spd:50,spe:25},
+    trait:'waste_guard', traitName:'Waste Guard',
+    learn:[['Waste Sludge',1],['Body Blow',1],['Filth Kick',9]],
+    evo:null, catchRate:70, yield:40
+  },
+  Leomon: {
+    name:'Leomon', emoji:'🦁', type:'Fighting', attr:'Vaccine',
+    base:{hp:60,atk:74,def:56,spa:45,spd:50,spe:64},
+    trait:'beast_pride', traitName:'Beast King\'s Pride',
+    learn:[['Beast Knuckle',1],['Claw Attack',1],['Fist of the Beast King',15]],
+    evo:null, catchRate:35, yield:110
+  },
+  Devimon: {
+    name:'Devimon', emoji:'🦇', type:'Dark', attr:'Virus',
+    base:{hp:64,atk:66,def:52,spa:70,spd:56,spe:58},
+    trait:'touch_of_darkness', traitName:'Touch of Darkness',
+    learn:[['Touch of Darkness',1],['Death Claw',1],['Nova Blast',18]],
+    evo:null, catchRate:25, yield:130
+  }
+};
+
+/* ============================================================
+   4. MON CREATION & STATS
+   ============================================================ */
+function expToNext(level){ return Math.floor(level * level * 3.2) + 20; }
+
+function recalcStats(m){
+  const b = SPECIES[m.species].base;
+  const ratio = m.maxhp ? m.hp / m.maxhp : 1;
+  m.maxhp = Math.floor((b.hp * 2 * m.level) / 100) + m.level + 12;
+  m.hp = Math.max(1, Math.round(m.maxhp * ratio));
+  for (const k of ['atk','def','spa','spd','spe'])
+    m[k] = Math.floor((b[k] * 2 * m.level) / 100) + 5;
+}
+
+function makeMon(species, level){
+  const s = SPECIES[species];
+  const m = { species, nick: species, level, exp: 0,
+              status: null, stages: {atk:0,def:0,spa:0,spd:0,spe:0} };
+  m.maxhp = Math.floor((s.base.hp * 2 * level) / 100) + level + 12;
+  m.hp = m.maxhp;
+  for (const k of ['atk','def','spa','spd','spe'])
+    m[k] = Math.floor((s.base[k] * 2 * level) / 100) + 5;
+  m.moves = s.learn.filter(l => l[1] <= level).slice(-4).map(l => l[0]);
+  if (m.moves.length === 0) m.moves = [s.learn[0][0]];
+  return m;
+}
+
+function statOf(m, key){
+  let v = m[key];
+  const st = m.stages[key] || 0;
+  v = Math.floor(v * (st >= 0 ? (2 + st) / 2 : 2 / (2 - st)));
+  if (key === 'atk' && m.status === 'burn' && SPECIES[m.species].trait !== 'courage_ember')
+    v = Math.floor(v / 2);
+  if (key === 'spe' && m.status === 'para') v = Math.floor(v / 2);
+  return Math.max(1, v);
+}
+
+const STATUS_LABEL = { burn:'BRN', poison:'PSN', para:'PAR', freeze:'FRZ', curse:'CRS' };
+const STATUS_COLOR = { burn:'#e8663a', poison:'#a35bd6', para:'#d8c53a', freeze:'#5bc8e8', curse:'#7a5bd6' };
+
+/* ============================================================
+   5. GAME STATE
+   ============================================================ */
+const player = {
+  x: 6, y: 6, dir: 'down',
+  party: [],
+  steps: 0,
+  encounterCooldown: 0
+};
+
+let state = 'starter';        // starter | overworld | battle
+let starterCursor = 0;
+const STARTERS = ['Agumon','Gabumon','Patamon'];
+
+let overworldMsg = null;      // simple text box in overworld
+
+/* ============================================================
+   6. MAP
+   ============================================================ */
+const MAP_W = 32, MAP_H = 20, TILE = 24;
+const MAP = [
+  '################################',
+  '################################',
+  '##..........####################',
+  '##..HHHH....####################',
+  '##..HHHH....####################',
+  '##..HHDH....####################',
+  '##..........####################',
+  '##..........####################',
+  '##......................########',
+  '##......................########',
+  '########.....###################',
+  '########.....###################',
+  '##..............################',
+  '##..,,,,,,,,....################',
+  '##..,,,,,,,,....################',
+  '##..,,,,,,,,....################',
+  '##..............################',
+  '##..............################',
+  '################################',
+  '################################'
+].map(r => r.padEnd(MAP_W, '#').slice(0, MAP_W));
+
+const SOLID = new Set(['#','H','w']);
+
+function tileAt(x, y){
+  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return '#';
+  return MAP[y][x];
+}
+function isWalkable(x, y){ return !SOLID.has(tileAt(x, y)); }
+
+/* ============================================================
+   7. BATTLE ENGINE
+   ============================================================ */
+const battle = {
+  player: null, enemy: null,
+  queue: [], waiting: false, msg: '',
+  menu: 'busy', cursor: 0, moveCursor: 0,
+  over: false, exitTimer: 0,
+  shake: 0, flash: 0, playerHurt: 0, enemyHurt: 0
+};
+
+function sayAll(steps){ battle.queue.unshift(...steps); }
+
+function processQueue(){
+  while (battle.queue.length){
+    const step = battle.queue[0];
+    if (step.fn){
+      battle.queue.shift();
+      step.fn();
+    } else {
+      battle.waiting = true;
+      battle.msg = step.msg;
+      return;
+    }
+  }
+  if (!battle.waiting && battle.queue.length === 0 && !battle.over){
+    battle.menu = 'main';
+  }
+}
+
+function advanceMessage(){
+  if (!battle.waiting) return;
+  battle.queue.shift();
+  battle.waiting = false;
+  battle.msg = '';
+  processQueue();
+}
+
+function startBattle(enemyMon){
+  battle.player = player.party[0];
+  battle.enemy = enemyMon;
+  battle.queue = [];
+  battle.waiting = false;
+  battle.over = false;
+  battle.exitTimer = 0;
+  battle.menu = 'busy';
+  battle.cursor = 0;
+  battle.moveCursor = 0;
+  battle.msg = '';
+
+  const en = SPECIES[enemyMon.species].name;
+  battle.queue.push({ msg: `A wild ${en} appeared!` });
+  battle.queue.push({ msg: `Go! ${battle.player.nick}!` });
+  if (SPECIES[battle.player.species].trait === 'lupine_pace'){
+    battle.player.stages.spe = Math.min(6, battle.player.stages.spe + 1);
+    battle.queue.push({ msg: `${battle.player.nick}'s Lupine Pace raised its Speed!` });
+  }
+  state = 'battle';
+  processQueue();
+}
+
+/* ---------- damage ---------- */
+function calcDamage(att, def, move){
+  const isPhys = move.cat === 'phys';
+  const A = statOf(att, isPhys ? 'atk' : 'spa');
+  const D = statOf(def, isPhys ? 'def' : 'spd');
+  let dmg = Math.floor(Math.floor(Math.floor(2 * att.level / 5 + 2) * move.power * A / D) / 50) + 2;
+
+  if (move.type === SPECIES[att.species].type) dmg = Math.floor(dmg * 1.5);
+
+  const mult = typeMult(move.type, SPECIES[def.species].type);
+  dmg = Math.floor(dmg * mult);
+
+  const defTrait = SPECIES[def.species].trait;
+  const attTrait = SPECIES[att.species].trait;
+
+  if (defTrait === 'pelt_insulation' && move.type === 'Ice')      dmg = Math.floor(dmg * 0.5);
+  if (defTrait === 'waste_guard'     && move.type === 'Poison')   dmg = Math.floor(dmg * 0.5);
+  if (defTrait === 'holy_ward'       && move.type === 'Dark')     dmg = Math.floor(dmg * 0.7);
+  if (defTrait === 'horned_guard'    && move.cat === 'phys')      dmg = Math.floor(dmg * 0.75);
+  if (attTrait === 'spiral_wing'     && move.type === 'Flying')   dmg = Math.floor(dmg * 1.2);
+  if (attTrait === 'dramon_slayer'   && SPECIES[def.species].type === 'Dragon') dmg = Math.floor(dmg * 1.3);
+
+  dmg = Math.floor(dmg * (0.85 + Math.random() * 0.15));
+  return { dmg: Math.max(1, dmg), mult };
+}
+
+function canGetStatus(mon, status){
+  if (mon.status) return false;
+  const t = SPECIES[mon.species].trait;
+  if (status === 'freeze' && t === 'pelt_insulation') return false;
+  if (status === 'poison' && t === 'holy_ring') return false;
+  return true;
+}
+
+/* ---------- resolve one move, returns message steps ---------- */
+function resolveMove(att, def, moveName, isPlayer){
+  const steps = [];
+  const move = MOVES[moveName];
+  const attName = isPlayer ? att.nick : 'Foe ' + att.nick;
+  const defName = isPlayer ? 'Foe ' + def.nick : def.nick;
+
+  steps.push({ msg: `${attName} used ${moveName}!` });
+
+  // --- status prevents acting
+  if (att.status === 'freeze'){
+    if (Math.random() < 0.2){
+      att.status = null;
+      steps.push({ msg: `${attName} thawed out!` });
+    } else {
+      steps.push({ msg: `${attName} is frozen solid!` });
+      return steps;
+    }
+  }
+  if (att.status === 'para' && Math.random() < 0.25){
+    steps.push({ msg: `${attName} is paralyzed! It can't move!` });
+    return steps;
+  }
+
+  // --- accuracy
+  let acc = move.acc;
+  if (SPECIES[att.species].trait === 'spiral_wing' && move.type === 'Flying') acc = 100;
+  if (Math.random() * 100 > acc){
+    steps.push({ msg: `${attName}'s attack missed!` });
+    return steps;
+  }
+
+  // --- damage
+  if (move.power > 0){
+    const { dmg, mult } = calcDamage(att, def, move);
+    def.hp = Math.max(0, def.hp - dmg);
+    battle.flash = 0.15;
+    if (isPlayer) battle.enemyHurt = 0.25; else battle.playerHurt = 0.25;
+
+    if (mult > 1)      steps.push({ msg: "It's super effective!" });
+    else if (mult < 1) steps.push({ msg: "It's not very effective..." });
+  }
+
+  // --- move's own status effect
+  if (move.effect && def.hp > 0){
+    if (Math.random() * 100 < move.effect.chance && canGetStatus(def, move.effect.status)){
+      def.status = move.effect.status;
+      steps.push({ msg: `${defName} was ${statusVerb(move.effect.status)}!` });
+    }
+  }
+
+  // --- trait on-hit effects
+  const attTrait = SPECIES[att.species].trait;
+  const defTrait = SPECIES[def.species].trait;
+
+  if (attTrait === 'courage_ember' && move.type === 'Fire' && def.hp > 0){
+    if (Math.random() < 0.2 && canGetStatus(def, 'burn')){
+      def.status = 'burn';
+      steps.push({ msg: `${defName} was burned by Courage Ember!` });
+    }
+  }
+  if (attTrait === 'tidal_trick' && move.type === 'Water' && def.hp > 0){
+    if (Math.random() < 0.2){
+      def.stages.spe = Math.max(-6, def.stages.spe - 1);
+      steps.push({ msg: `${defName}'s Speed fell!` });
+    }
+  }
+  if (attTrait === 'touch_of_darkness' && move.cat === 'phys' && def.hp > 0){
+    if (Math.random() < 0.2 && canGetStatus(def, 'curse')){
+      def.status = 'curse';
+      steps.push({ msg: `${defName} was cursed!` });
+    }
+  }
+  if (defTrait === 'static_shell' && move.cat === 'phys' && att.hp > 0){
+    if (Math.random() < 0.3 && canGetStatus(att, 'para')){
+      att.status = 'para';
+      steps.push({ msg: `${attName} was paralyzed by Static Shell!` });
+    }
+  }
+  if (defTrait === 'waste_guard' && move.type === 'Poison' && att.hp > 0){
+    if (canGetStatus(att, 'poison')){
+      att.status = 'poison';
+      steps.push({ msg: `${attName} was poisoned by Waste Guard!` });
+    }
+  }
+
+  return steps;
+}
+
+function statusVerb(s){
+  return { burn:'burned', poison:'poisoned', para:'paralyzed', freeze:'frozen', curse:'cursed' }[s] || s;
+}
+
+/* ---------- turn resolution ---------- */
+function chooseEnemyMove(att, def){
+  const moves = att.moves;
+  // small bias toward super-effective moves
+  let best = null, bestScore = -1;
+  for (const mv of moves){
+    const m = MOVES[mv];
+    const mult = typeMult(m.type, SPECIES[def.species].type);
+    const score = (m.power || 20) * mult * (0.7 + Math.random() * 0.6);
+    if (score > bestScore){ bestScore = score; best = mv; }
+  }
+  return best;
+}
+
+function takeTurn(playerMoveName){
+  const p = battle.player, e = battle.enemy;
+  battle.menu = 'busy';
+  battle.queue = [];
+
+  const pPriority = MOVES[playerMoveName].priority || 0;
+  const eMoveName = chooseEnemyMove(e, p);
+  const ePriority = MOVES[eMoveName].priority || 0;
+
+  let playerFirst;
+  const pSpe = statOf(p, 'spe'), eSpe = statOf(e, 'spe');
+  if (pPriority !== ePriority) playerFirst = pPriority > ePriority;
+  else playerFirst = pSpe >= eSpe ? Math.random() < 0.9 : Math.random() < 0.1;
+
+  const order = playerFirst
+    ? [[p, e, playerMoveName, true], [e, p, eMoveName, false]]
+    : [[e, p, eMoveName, false], [p, e, playerMoveName, true]];
+
+  for (const [att, def, mv, isP] of order){
+    battle.queue.push({ fn: () => {
+      if (battle.over) return;
+      if (att.hp <= 0 || def.hp <= 0) return;
+      sayAll(resolveMove(att, def, mv, isP));
+    }});
+  }
+
+  battle.queue.push({ fn: () => { if (!battle.over) sayAll(endOfTurn()); }});
+  processQueue();
+}
+
+function endOfTurn(){
+  const steps = [];
+  const p = battle.player, e = battle.enemy;
+
+  for (const [m, isP] of [[p, true], [e, false]]){
+    if (m.hp <= 0) continue;
+    const name = isP ? m.nick : 'Foe ' + m.nick;
+    const trait = SPECIES[m.species].trait;
+
+    if (m.status === 'burn'){
+      m.hp = Math.max(0, m.hp - Math.max(1, Math.floor(m.maxhp / 16)));
+      steps.push({ msg: `${name} is hurt by its burn!` });
+    } else if (m.status === 'poison'){
+      m.hp = Math.max(0, m.hp - Math.max(1, Math.floor(m.maxhp / 8)));
+      steps.push({ msg: `${name} is hurt by poison!` });
+    } else if (m.status === 'curse'){
+      m.hp = Math.max(0, m.hp - Math.max(1, Math.floor(m.maxhp / 16)));
+      steps.push({ msg: `${name} is hurt by the curse!` });
+    }
+
+    if (m.hp > 0 && trait === 'hope_bubble' && m.status){
+      const heal = Math.max(1, Math.floor(m.maxhp / 16));
+      m.hp = Math.min(m.maxhp, m.hp + heal);
+      steps.push({ msg: `${name}'s Hope Bubble restored HP!` });
+    }
+    if (m.hp > 0 && trait === 'photosynth'){
+      const heal = Math.max(1, Math.floor(m.maxhp / 16));
+      m.hp = Math.min(m.maxhp, m.hp + heal);
+      steps.push({ msg: `${name} absorbed sunlight!` });
+    }
+  }
+
+  // faints
+  if (e.hp <= 0){
+    steps.push({ msg: `Foe ${e.nick} fainted!` });
+    steps.push({ fn: () => {
+      const gain = Math.floor(SPECIES[e.species].yield * e.level / 6) + 5;
+      sayAll(gainExp(battle.player, gain));
+      battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 1.2; }});
+    }});
+  } else if (p.hp <= 0){
+    steps.push({ msg: `${p.nick} fainted!` });
+    steps.push({ fn: () => {
+      const alive = player.party.find(m => m.hp > 0);
+      if (alive){
+        battle.player = alive;
+        sayAll([{ msg: `Go! ${alive.nick}!` }]);
+      } else {
+        sayAll([{ msg: `You have no Digimon left...` }, { msg: `You blacked out!` }]);
+        battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 1.4; battle.lost = true; }});
+      }
+    }});
+  }
+
+  return steps;
+}
+
+function gainExp(mon, amount){
+  const steps = [];
+  mon.exp += amount;
+  steps.push({ msg: `${mon.nick} gained ${amount} EXP!` });
+
+  while (mon.exp >= expToNext(mon.level) && mon.level < 50){
+    mon.exp -= expToNext(mon.level);
+    mon.level++;
+    recalcStats(mon);
+    steps.push({ msg: `${mon.nick} grew to Lv.${mon.level}!` });
+
+    const s = SPECIES[mon.species];
+    if (s.evo && mon.level >= s.evo.level){
+      const from = mon.nick;
+      mon.species = s.evo.to;
+      mon.nick = s.evo.to;
+      recalcStats(mon);
+      mon.hp = mon.maxhp;
+      steps.push({ msg: `What? ${from} digivolved into ${s.evo.to}!` });
+    }
+  }
+  return steps;
+}
+
+/* ---------- catching ---------- */
+function tryCatch(){
+  const e = battle.enemy;
+  const s = SPECIES[e.species];
+  battle.menu = 'busy';
+  battle.queue = [];
+
+  const hpFactor = 1 - e.hp / e.maxhp;
+  let chance = 0.10 + hpFactor * 0.62;
+  if (e.status) chance += 0.12;
+  chance *= (s.catchRate / 55);
+  chance = Math.max(0.03, Math.min(0.94, chance));
+
+  battle.queue.push({ msg: `You raised your Digivice...` });
+  battle.queue.push({ fn: () => {
+    if (Math.random() < chance){
+      sayAll([
+        { msg: `Gotcha! ${e.nick} was captured!` },
+        { fn: () => {
+            if (player.party.length < 6){
+              player.party.push(e);
+              sayAll([{ msg: `${e.nick} joined your party!` }]);
+            } else {
+              sayAll([{ msg: `Your party is full! ${e.nick} was released.` }]);
+            }
+            battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 0.8; }});
+        }}
+      ]);
+    } else {
+      sayAll([{ msg: `Argh! ${e.nick} broke free!` }]);
+      battle.queue.push({ fn: () => {
+        if (battle.enemy.hp > 0){
+          sayAll(resolveMove(battle.enemy, battle.player, chooseEnemyMove(battle.enemy, battle.player), false));
+          battle.queue.push({ fn: () => { sayAll(endOfTurn()); }});
+        }
+      }});
+    }
+  }});
+
+  processQueue();
+}
+
+function tryRun(){
+  battle.menu = 'busy';
+  battle.queue = [];
+  if (Math.random() < 0.75){
+    battle.queue.push({ msg: `Got away safely!` });
+    battle.queue.push({ fn: () => { battle.over = true; battle.exitTimer = 0.7; }});
+  } else {
+    battle.queue.push({ msg: `Can't escape!` });
+    battle.queue.push({ fn: () => {
+      if (battle.enemy.hp > 0){
+        sayAll(resolveMove(battle.enemy, battle.player, chooseEnemyMove(battle.enemy, battle.player), false));
+        battle.queue.push({ fn: () => { sayAll(endOfTurn()); }});
+      }
+    }});
+  }
+  processQueue();
+}
+
+function switchTo(index){
+  const target = player.party[index];
+  if (!target || target.hp <= 0) return;
+  battle.menu = 'busy';
+  battle.queue = [];
+  const out = battle.player;
+  battle.player = target;
+  battle.queue.push({ msg: `${out.nick}, come back!` });
+  battle.queue.push({ msg: `Go! ${target.nick}!` });
+  battle.queue.push({ fn: () => {
+    if (battle.enemy.hp > 0){
+      sayAll(resolveMove(battle.enemy, battle.player, chooseEnemyMove(battle.enemy, battle.player), false));
+      battle.queue.push({ fn: () => { sayAll(endOfTurn()); }});
+    }
+  }});
+  processQueue();
+}
+
+function endBattle(){
+  state = 'overworld';
+  player.encounterCooldown = 0.6;
+  if (battle.lost){
+    // simple whiteout: heal party and return to town
+    for (const m of player.party){ m.hp = m.maxhp; m.status = null; }
+    player.x = 6; player.y = 6;
+  }
+  battle.lost = false;
+  battle.over = false;
+}
+
+/* ============================================================
+   8. OVERWORLD
+   ============================================================ */
+const WILD_POOL = ['Tentomon','Palmon','Gomamon','Biyomon','Gazimon','Numemon','Leomon','Gabumon'];
+
+function wildLevel(){ return 3 + Math.floor(Math.random() * 4); }
+
+function maybeEncounter(){
+  if (player.encounterCooldown > 0) return;
+  if (tileAt(player.x, player.y) !== ',') return;
+  if (Math.random() > 0.13) return;
+  const name = WILD_POOL[Math.floor(Math.random() * WILD_POOL.length)];
+  startBattle(makeMon(name, wildLevel()));
+}
+
+const moveCooldown = { t: 0 };
+function updateOverworld(dt){
+  if (overworldMsg){
+    if (CONFIRM() || CANCEL()) overworldMsg = null;
+    return;
+  }
+  if (player.encounterCooldown > 0) player.encounterCooldown -= dt;
+
+  moveCooldown.t -= dt;
+  let dx = 0, dy = 0;
+  if (LEFT())  { dx = -1; player.dir = 'left'; }
+  else if (RIGHT()) { dx = 1; player.dir = 'right'; }
+  else if (UP())    { dy = -1; player.dir = 'up'; }
+  else if (DOWN())  { dy = 1; player.dir = 'down'; }
+
+  if ((dx || dy) && moveCooldown.t <= 0){
+    moveCooldown.t = 0.13;
+    const nx = player.x + dx, ny = player.y + dy;
+    if (isWalkable(nx, ny)){
+      player.x = nx; player.y = ny;
+      player.steps++;
+      maybeEncounter();
+    }
+  }
+}
+
+/* ============================================================
+   9. DRAWING HELPERS
+   ============================================================ */
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function panel(x, y, w, h, fill = '#f8f8f0', border = '#3a3a4a'){
+  ctx.fillStyle = border; roundRect(x - 2, y - 2, w + 4, h + 4, 7); ctx.fill();
+  ctx.fillStyle = fill;   roundRect(x, y, w, h, 6); ctx.fill();
+}
+function label(str, x, y, size = 12, color = '#2a2a3a', align = 'left', bold = false){
+  ctx.fillStyle = color;
+  ctx.font = `${bold ? 'bold ' : ''}${size}px monospace`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  ctx.fillText(str, x, y);
+}
+function hpBar(x, y, w, h, cur, max, small){
+  ctx.fillStyle = '#2a2a3a'; roundRect(x, y, w, h, h / 2); ctx.fill();
+  const frac = Math.max(0, cur / max);
+  const col = frac > 0.5 ? '#4cc85a' : frac > 0.2 ? '#e8c53a' : '#e8563a';
+  ctx.fillStyle = col;
+  roundRect(x + 1, y + 1, Math.max(0, (w - 2) * frac), h - 2, (h - 2) / 2); ctx.fill();
+}
+
+/* ============================================================
+   10. RENDER: STARTER SCREEN
+   ============================================================ */
+function drawStarter(){
+  const g = ctx.createLinearGradient(0, 0, 0, VH);
+  g.addColorStop(0, '#1b2a4a'); g.addColorStop(1, '#0d1525');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+
+  label('DIGIMON CRIMSON', VW / 2, 26, 24, '#ffd257', 'center', true);
+  label('Choose your partner', VW / 2, 60, 12, '#9ab8d8', 'center');
+
+  const cw = 132, ch = 150, gap = 16;
+  const totalW = cw * 3 + gap * 2;
+  const startX = (VW - totalW) / 2;
+
+  STARTERS.forEach((name, i) => {
+    const s = SPECIES[name];
+    const x = startX + i * (cw + gap);
+    const y = 88;
+    const sel = i === starterCursor;
+
+    ctx.fillStyle = sel ? '#2c4470' : '#1a2a44';
+    roundRect(x, y, cw, ch, 10); ctx.fill();
+    ctx.strokeStyle = sel ? '#ffd257' : '#35507a';
+    ctx.lineWidth = sel ? 3 : 2;
+    roundRect(x, y, cw, ch, 10); ctx.stroke();
+
+    ctx.font = '46px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s.emoji, x + cw / 2, y + 46);
+
+    label(s.name, x + cw / 2, y + 78, 14, '#ffffff', 'center', true);
+    label(s.type, x + cw / 2, y + 98, 11, '#8fd0ff', 'center');
+    label(s.traitName, x + cw / 2, y + 116, 9, '#ffd257', 'center');
+
+    if (sel){
+      ctx.fillStyle = '#ffd257';
+      ctx.font = '14px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('▼', x + cw / 2, y + ch - 12);
+    }
+  });
+
+  const s = SPECIES[STARTERS[starterCursor]];
+  panel(30, 252, VW - 60, 52, '#101c30', '#35507a');
+  label(`Trait — ${s.traitName}`, 42, 260, 11, '#ffd257', 'left', true);
+  label(traitBlurb(s.trait), 42, 276, 10, '#b8cce4');
+
+  label('← → to choose   ·   Z to confirm', VW / 2, 310, 10, '#6a86a8', 'center');
+}
+
+function traitBlurb(key){
+  return {
+    courage_ember:  'Fire moves may burn; ignores burn Attack drop.',
+    pelt_insulation:'Takes half damage from Ice; cannot be frozen.',
+    hope_bubble:    'Heals each turn while it has a status condition.',
+    horned_guard:   'Takes 25% less damage from physical (contact) moves.',
+    lupine_pace:    'Speed rises by 1 stage when it enters battle.',
+    holy_ward:      'Takes 30% less damage from Dark moves.',
+    static_shell:   'Contact attackers may be paralyzed.',
+    photosynth:     'Heals 1/16 HP every turn.',
+    tidal_trick:    'Water moves may lower the foe\'s Speed.',
+    spiral_wing:    'Flying moves gain 20% power and never miss.',
+    touch_of_darkness:'Physical moves may inflict a curse.',
+    waste_guard:    'Takes half damage from Poison; poisons Poison attackers.',
+    beast_pride:    'Attack rises when the foe uses a status move.'
+  }[key] || '';
+}
+
+/* ============================================================
+   11. RENDER: OVERWORLD
+   ============================================================ */
+function drawTile(ch, px, py){
+  switch (ch){
+    case '#':
+      ctx.fillStyle = '#1d4a2a'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#26603a'; ctx.fillRect(px + 3, py + 3, TILE - 6, TILE - 6);
+      ctx.fillStyle = '#2f7548';
+      ctx.beginPath(); ctx.arc(px + 8, py + 8, 5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(px + 16, py + 15, 5, 0, 7); ctx.fill();
+      break;
+    case ',':
+      ctx.fillStyle = '#2e7d3a'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.strokeStyle = '#3fa04c'; ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++){
+        const bx = px + 5 + i * 7, by = py + TILE - 4;
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 1, by - 10); ctx.stroke();
+      }
+      break;
+    case 'H':
+      ctx.fillStyle = '#8a6a4a'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#a8835c'; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+      ctx.fillStyle = '#6d5238'; ctx.fillRect(px + 4, py + 8, TILE - 8, 3);
+      break;
+    case 'D':
+      ctx.fillStyle = '#6d5238'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#c9a06a'; ctx.fillRect(px + 4, py + 4, TILE - 8, TILE - 4);
+      ctx.fillStyle = '#ffd257'; ctx.fillRect(px + TILE - 9, py + 12, 3, 3);
+      break;
+    default:
+      ctx.fillStyle = '#c9b48a'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#d6c49c'; ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
+  }
+}
+
+function drawPlayer(px, py){
+  const bob = Math.floor(performance.now() / 220) % 2 === 0 ? 0 : 1;
+  ctx.fillStyle = '#0003';
+  ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 3, 7, 3, 0, 0, 7); ctx.fill();
+
+  ctx.fillStyle = '#2b4d8f'; ctx.fillRect(px + 7, py + 10 + bob, 10, 10);
+  ctx.fillStyle = '#f0c8a0'; ctx.fillRect(px + 8, py + 4 + bob, 8, 8);
+  ctx.fillStyle = '#c93a3a'; ctx.fillRect(px + 7, py + 2 + bob, 10, 4);
+
+  if (player.dir === 'left'){
+    ctx.fillStyle = '#1a1a1a'; ctx.fillRect(px + 7, py + 6 + bob, 2, 2);
+  } else if (player.dir === 'right'){
+    ctx.fillStyle = '#1a1a1a'; ctx.fillRect(px + 15, py + 6 + bob, 2, 2);
+  } else if (player.dir === 'down'){
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(px + 9, py + 6 + bob, 2, 2);
+    ctx.fillRect(px + 13, py + 6 + bob, 2, 2);
+  }
+}
+
+function drawOverworld(){
+  const camX = Math.max(0, Math.min(MAP_W * TILE - VW, player.x * TILE + TILE / 2 - VW / 2));
+  const camY = Math.max(0, Math.min(MAP_H * TILE - VH, player.y * TILE + TILE / 2 - VH / 2));
+
+  ctx.fillStyle = '#121a12'; ctx.fillRect(0, 0, VW, VH);
+
+  const x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
+  for (let y = y0; y <= y0 + Math.ceil(VH / TILE) + 1; y++){
+    for (let x = x0; x <= x0 + Math.ceil(VW / TILE) + 1; x++){
+      const ch = tileAt(x, y);
+      drawTile(ch, x * TILE - camX, y * TILE - camY);
+    }
+  }
+
+  drawPlayer(player.x * TILE - camX, player.y * TILE - camY);
+
+  // HUD
+  panel(8, 8, 128, 46, '#0e1a2acc', '#3a6a9a');
+  const lead = player.party[0];
+  if (lead){
+    label(lead.nick, 16, 14, 11, '#ffffff', 'left', true);
+    label(`Lv.${lead.level}`, 128, 14, 10, '#9ab8d8', 'right');
+    hpBar(16, 30, 112, 7, lead.hp, lead.maxhp);
+    label(`${lead.hp}/${lead.maxhp}`, 16, 40, 9, '#b8cce4');
+  }
+
+  if (overworldMsg){
+    panel(16, VH - 76, VW - 32, 60);
+    label(overworldMsg, 30, VH - 62, 12, '#2a2a3a');
+    label('▼', VW - 40, VH - 32, 12, '#2a2a3a');
+  }
+}
+
+/* ============================================================
+   12. RENDER: BATTLE
+   ============================================================ */
+function drawBattle(){
+  // background
+  const g = ctx.createLinearGradient(0, 0, 0, VH);
+  g.addColorStop(0, '#79b8e0'); g.addColorStop(0.6, '#a8d8ee'); g.addColorStop(1, '#cfe8c0');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+
+  if (battle.flash > 0){
+    ctx.fillStyle = `rgba(255,255,255,${battle.flash * 2})`;
+    ctx.fillRect(0, 0, VW, VH);
+  }
+
+  // platforms
+  ctx.fillStyle = '#8fc77a';
+  ctx.beginPath(); ctx.ellipse(340, 148, 78, 20, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(136, 226, 92, 24, 0, 0, 7); ctx.fill();
+
+  const shakeX = battle.shake > 0 ? (Math.random() - 0.5) * 6 : 0;
+
+  // enemy sprite
+  if (battle.enemy){
+    const s = SPECIES[battle.enemy.species];
+    const hurt = battle.enemyHurt > 0 ? (Math.random() - 0.5) * 6 : 0;
+    ctx.font = '54px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s.emoji, 340 + hurt + shakeX, 128);
+  }
+  // player sprite
+  if (battle.player){
+    const s = SPECIES[battle.player.species];
+    const hurt = battle.playerHurt > 0 ? (Math.random() - 0.5) * 6 : 0;
+    ctx.font = '68px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s.emoji, 136 + hurt + shakeX, 200);
+  }
+
+  // enemy info
+  if (battle.enemy){
+    const e = battle.enemy;
+    panel(14, 14, 214, 56);
+    label(e.nick, 26, 22, 13, '#2a2a3a', 'left', true);
+    label(`Lv.${e.level}`, 216, 22, 11, '#2a2a3a', 'right');
+    hpBar(26, 42, 190, 8, e.hp, e.maxhp);
+    if (e.status){
+      ctx.fillStyle = STATUS_COLOR[e.status];
+      roundRect(26, 54, 34, 12, 4); ctx.fill();
+      label(STATUS_LABEL[e.status], 30, 55, 9, '#fff', 'left', true);
+    }
+  }
+
+  // player info
+  if (battle.player){
+    const p = battle.player;
+    panel(252, 168, 214, 62);
+    label(p.nick, 264, 176, 13, '#2a2a3a', 'left', true);
+    label(`Lv.${p.level}`, 454, 176, 11, '#2a2a3a', 'right');
+    hpBar(264, 196, 190, 8, p.hp, p.maxhp);
+    label(`${p.hp}/${p.maxhp}`, 264, 208, 10, '#2a2a3a');
+    if (p.status){
+      ctx.fillStyle = STATUS_COLOR[p.status];
+      roundRect(392, 206, 34, 12, 4); ctx.fill();
+      label(STATUS_LABEL[p.status], 396, 207, 9, '#fff', 'left', true);
+    }
+  }
+
+  // bottom panel: message OR menu
+  panel(8, VH - 82, VW - 16, 74);
+
+  if (battle.waiting){
+    wrapText(battle.msg, 24, VH - 68, VW - 48, 16, 12, '#2a2a3a');
+    if (Math.floor(performance.now() / 400) % 2 === 0)
+      label('▼', VW - 30, VH - 30, 12, '#2a2a3a');
+    return;
+  }
+
+  if (battle.menu === 'main'){
+    const opts = ['FIGHT', 'DIGIVICE', 'SWAP', 'RUN'];
+    const cols = 2;
+    opts.forEach((o, i) => {
+      const cx = 40 + (i % cols) * 220;
+      const cy = VH - 66 + Math.floor(i / cols) * 28;
+      const sel = i === battle.cursor;
+      if (sel){
+        ctx.fillStyle = '#2a2a3a';
+        ctx.beginPath();
+        ctx.moveTo(cx - 12, cy + 2); ctx.lineTo(cx - 4, cy + 7); ctx.lineTo(cx - 12, cy + 12);
+        ctx.fill();
+      }
+      label(o, cx, cy, 14, sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
+    });
+    // hint box on the right
+    label(`Trait: ${SPECIES[battle.player.species].traitName}`,
+          264, VH - 66, 10, '#7a6a3a');
+    label(traitBlurb(SPECIES[battle.player.species].trait),
+          264, VH - 52, 9, '#8a8a9a');
+    return;
+  }
+
+  if (battle.menu === 'moves'){
+    const p = battle.player;
+    p.moves.forEach((mv, i) => {
+      const m = MOVES[mv];
+      const cx = 36 + (i % 2) * 218;
+      const cy = VH - 66 + Math.floor(i / 2) * 28;
+      const sel = i === battle.moveCursor;
+      if (sel){
+        ctx.fillStyle = '#2a2a3a';
+        ctx.beginPath();
+        ctx.moveTo(cx - 12, cy + 2); ctx.lineTo(cx - 4, cy + 7); ctx.lineTo(cx - 12, cy + 12);
+        ctx.fill();
+      }
+      label(mv.length > 15 ? mv.slice(0, 14) + '…' : mv, cx, cy, 12,
+            sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
+      label(m.type, cx + 150, cy + 2, 8, '#8a8a9a', 'left');
+    });
+    return;
+  }
+
+  if (battle.menu === 'swap'){
+    player.party.forEach((m, i) => {
+      const cy = VH - 66 + i * 12;
+      if (cy > VH - 16) return;
+      const sel = i === battle.swapCursor;
+      const dead = m.hp <= 0;
+      label(`${sel ? '▶' : ' '} ${m.nick} Lv.${m.level} ${m.hp}/${m.maxhp}`,
+            30, cy, 11, dead ? '#a05a5a' : sel ? '#1a3a7a' : '#4a4a5a', 'left', sel);
+    });
+    return;
+  }
+}
+
+function wrapText(text, x, y, maxW, lineH, size, color){
+  ctx.font = `${size}px monospace`;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const words = text.split(' ');
+  let line = '', ly = y;
+  for (const w of words){
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line){
+      ctx.fillText(line, x, ly);
+      line = w; ly += lineH;
+    } else line = test;
+  }
+  if (line) ctx.fillText(line, x, ly);
+}
+
+/* ============================================================
+   13. RENDER DISPATCH
+   ============================================================ */
+function render(){
+  if (state === 'starter') drawStarter();
+  else if (state === 'overworld') drawOverworld();
+  else if (state === 'battle') drawBattle();
+}
+
+/* ============================================================
+   14. UPDATE DISPATCH
+   ============================================================ */
+function update(dt){
+  if (state === 'starter'){
+    if (LEFT())  starterCursor = (starterCursor + 2) % 3;
+    if (RIGHT()) starterCursor = (starterCursor + 1) % 3;
+    if (CONFIRM()){
+      const pick = STARTERS[starterCursor];
+      player.party.push(makeMon(pick, 5));
+      state = 'overworld';
+      overworldMsg = `You received ${pick}! Press X to view your party anytime.`;
+      player.x = 6; player.y = 6;
+    }
+    return;
+  }
+
+  if (state === 'overworld'){
+    if (pressed.has('x') && !overworldMsg){
+      const lead = player.party[0];
+      if (lead) overworldMsg = `Party: ${player.party.map(m => `${m.nick} Lv.${m.level} (${m.hp}/${m.maxhp})`).join(' · ')}`;
+    }
+    updateOverworld(dt);
+    return;
+  }
+
+  if (state === 'battle'){
+    if (battle.flash > 0) battle.flash -= dt;
+    if (battle.playerHurt > 0) battle.playerHurt -= dt;
+    if (battle.enemyHurt > 0) battle.enemyHurt -= dt;
+
+    if (battle.over){
+      if (battle.waiting){ if (CONFIRM()) advanceMessage(); return; }
+      battle.exitTimer -= dt;
+      if (battle.exitTimer <= 0) endBattle();
+      return;
+    }
+
+    if (battle.waiting){
+      if (CONFIRM()) advanceMessage();
+      return;
+    }
+
+    if (battle.menu === 'main'){
+      if (UP())   battle.cursor = (battle.cursor + 2) % 4;
+      if (DOWN()) battle.cursor = (battle.cursor + 2) % 4;
+      if (LEFT() || RIGHT()) battle.cursor = (battle.cursor + 1) % 4;
+
+      if (CONFIRM()){
+        const opt = battle.cursor;
+        if (opt === 0){ battle.menu = 'moves'; battle.moveCursor = 0; }
+        else if (opt === 1){ tryCatch(); }
+        else if (opt === 2){
+          const alive = player.party.filter(m => m.hp > 0 && m !== battle.player);
+          if (alive.length === 0){ overworldMsg = null; battle.msg = ''; }
+          else { battle.menu = 'swap'; battle.swapCursor = player.party.indexOf(alive[0]); }
+        }
+        else if (opt === 3){ tryRun(); }
+      }
+      return;
+    }
+
+    if (battle.menu === 'moves'){
+      const n = battle.player.moves.length;
+      if (UP())    battle.moveCursor = (battle.moveCursor - 2 + n) % n;
+      if (DOWN())  battle.moveCursor = (battle.moveCursor + 2) % n;
+      if (LEFT())  battle.moveCursor = (battle.moveCursor - 1 + n) % n;
+      if (RIGHT()) battle.moveCursor = (battle.moveCursor + 1) % n;
+      if (CANCEL()){ battle.menu = 'main'; return; }
+      if (CONFIRM()){
+        takeTurn(battle.player.moves[battle.moveCursor]);
+      }
+      return;
+    }
+
+    if (battle.menu === 'swap'){
+      if (UP())   battle.swapCursor = (battle.swapCursor - 1 + player.party.length) % player.party.length;
+      if (DOWN()) battle.swapCursor = (battle.swapCursor + 1) % player.party.length;
+      if (CANCEL()){ battle.menu = 'main'; return; }
+      if (CONFIRM()){
+        const t = player.party[battle.swapCursor];
+        if (t && t.hp > 0 && t !== battle.player) switchTo(battle.swapCursor);
+      }
+      return;
+    }
+  }
+}
+
+/* ============================================================
+   15. MAIN LOOP
+   ============================================================ */
+let lastT = performance.now();
+function loop(t){
+  const dt = Math.min(0.05, (t - lastT) / 1000);
+  lastT = t;
+
+  update(dt);
+  render();
+  pressed.clear();
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
